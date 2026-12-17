@@ -9,6 +9,7 @@ import {
   getStoreById,
   getTrustLevelLabel,
   getTrustLevelColor,
+  getTrustIcon,
   getAvailabilityLabel,
   getAvailabilityColor,
   getGenderLabel,

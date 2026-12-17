@@ -2,7 +2,7 @@
  * FilterPanel component - handles all filtering UI
  */
 
-import type { PerfumeFilters, PerfumeWithPrices, Store, UserPreferences } from '../types';
+import type { PerfumeFilters, PerfumeWithPrices, Store, UserPreferences, Concentration, Gender } from '../types';
 import {
   getUniqueBrands,
   getUniqueConcentrations,
@@ -36,9 +36,10 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
 
   // Compute filter options from data
   const brands = getUniqueBrands(perfumes);
-  const concentrations = getUniqueConcentrations(perfumes);
+  const concentrations = getUniqueConcentrations(perfumes) as Concentration[];
   const sizes = getUniqueSizes(perfumes);
   const priceRange = getPriceRange(perfumes);
+  const genders: Gender[] = ['Men', 'Women', 'Unisex'];
 
   // Current filters state
   let currentFilters = { ...initialFilters };
@@ -127,7 +128,7 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
       <section class="filter-section">
         <label class="filter-label">Género</label>
         <div class="filter-chips" id="filter-gender">
-          ${['Men', 'Women', 'Unisex'].map(g => `
+          ${genders.map(g => `
             <label class="chip ${currentFilters.gender?.includes(g) ? 'active' : ''}">
               <input type="checkbox" value="${g}" ${currentFilters.gender?.includes(g) ? 'checked' : ''}>
               ${g === 'Men' ? 'Hombre' : g === 'Women' ? 'Mujer' : 'Unisex'}
@@ -263,11 +264,11 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
 
     if (section === 'filter-concentration') {
       const values = Array.from(panel.querySelectorAll('#filter-concentration input:checked'))
-        .map(cb => (cb as HTMLInputElement).value);
+        .map(cb => (cb as HTMLInputElement).value) as Concentration[];
       debouncedOnChange({ ...currentFilters, concentration: values.length ? values : undefined });
     } else if (section === 'filter-gender') {
       const values = Array.from(panel.querySelectorAll('#filter-gender input:checked'))
-        .map(cb => (cb as HTMLInputElement).value);
+        .map(cb => (cb as HTMLInputElement).value) as Gender[];
       debouncedOnChange({ ...currentFilters, gender: values.length ? values : undefined });
     }
   }
@@ -328,8 +329,8 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
     // Reset UI
     queryInput!.value = '';
     brandSelect!.value = '';
-    panel.querySelectorAll('#filter-concentration input[type="checkbox"]').forEach(cb => cb.checked = false);
-    panel.querySelectorAll('#filter-gender input[type="checkbox"]').forEach(cb => cb.checked = false);
+    panel.querySelectorAll('#filter-concentration input[type="checkbox"]').forEach((cb: HTMLInputElement) => { cb.checked = false; });
+    panel.querySelectorAll('#filter-gender input[type="checkbox"]').forEach((cb: HTMLInputElement) => { cb.checked = false; });
     sizeMinInput!.value = '';
     sizeMaxInput!.value = '';
     priceMinInput!.value = '';
