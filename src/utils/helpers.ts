@@ -1,0 +1,360 @@
+/**
+ * Utility functions for the perfume price tracker
+ */
+
+import type {
+  PerfumeWithPrices,
+  PerfumeFilters,
+  PriceEntry,
+  Store,
+  Currency,
+  UserPreferences,
+} from '../types';
+
+import { sampleStores } from '../data/sample-data';
+
+/**
+ * Format price with currency symbol
+ */
+export function formatPrice(price: number, currency: Currency = 'EUR', locale = 'es-ES'): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(price);
+}
+
+/**
+ * Format price per ml
+ */
+export function formatPricePerMl(pricePerMl: number, currency: Currency = 'EUR', locale = 'es-ES'): string {
+  return `${formatPrice(pricePerMl, currency, locale)}/ml`;
+}
+
+/**
+ * Get store by ID
+ */
+export function getStoreById(storeId: string): Store | undefined {
+  return sampleStores.find(s => s.id === storeId);
+}
+
+/**
+ * Get trust level label in Spanish
+ */
+export function getTrustLevelLabel(trustLevel: Store['trustLevel']): string {
+  const labels: Record<Store['trustLevel'], string> = {
+    trusted: 'De confianza',
+    verified: 'Verificada',
+    unverified: 'No verificada',
+    blocked: 'Bloqueada',
+  };
+  return labels[trustLevel];
+}
+
+/**
+ * Get trust level color class
+ */
+export function getTrustLevelColor(trustLevel: Store['trustLevel']): string {
+  const colors: Record<Store['trustLevel'], string> = {
+    trusted: 'trust-trusted',
+    verified: 'trust-verified',
+    unverified: 'trust-unverified',
+    blocked: 'trust-blocked',
+  };
+  return colors[trustLevel];
+}
+
+/**
+ * Get availability label in Spanish
+ */
+export function getAvailabilityLabel(availability: PriceEntry['availability']): string {
+  const labels: Record<PriceEntry['availability'], string> = {
+    in_stock: 'En stock',
+    out_of_stock: 'Agotado',
+    limited: 'Pocas unidades',
+    pre_order: 'Reserva',
+    discontinued: 'Descatalogado',
+  };
+  return labels[availability];
+}
+
+/**
+ * Get availability color class
+ */
+export function getAvailabilityColor(availability: PriceEntry['availability']): string {
+  const colors: Record<PriceEntry['availability'], string> = {
+    in_stock: 'avail-in-stock',
+    out_of_stock: 'avail-out-of-stock',
+    limited: 'avail-limited',
+    pre_order: 'avail-pre-order',
+    discontinued: 'avail-discontinued',
+  };
+  return colors[availability];
+}
+
+/**
+ * Get concentration label
+ */
+export function getConcentrationLabel(concentration: string): string {
+  return concentration; // Already readable
+}
+
+/**
+ * Get gender label in Spanish
+ */
+export function getGenderLabel(gender: string): string {
+  const labels: Record<string, string> = {
+    Men: 'Hombre',
+    Women: 'Mujer',
+    Unisex: 'Unisex',
+  };
+  return labels[gender] || gender;
+}
+
+/**
+ * Filter perfumes based on criteria
+ */
+export function filterPerfumes(
+  perfumes: PerfumeWithPrices[],
+  filters: PerfumeFilters,
+  stores: Store[],
+  userPrefs: UserPreferences
+): PerfumeWithPrices[] {
+  return perfumes.filter(perfume => {
+    // Query search (brand + name)
+    if (filters.query) {
+      const query = filters.query.toLowerCase();
+      const searchText = `${perfume.brand} ${perfume.name}`.toLowerCase();
+      if (!searchText.includes(query)) return false;
+    }
+
+    // Brand filter
+    if (filters.brand && perfume.brand !== filters.brand) return false;
+
+    // Concentration filter
+    if (filters.concentration?.length && !filters.concentration.includes(perfume.concentration)) return false;
+
+    // Size range filter
+    if (filters.sizeRange) {
+      if (perfume.sizeMl < filters.sizeRange.min || perfume.sizeMl > filters.sizeRange.max) return false;
+    }
+
+    // Gender filter
+    if (filters.gender?.length && !filters.gender.includes(perfume.gender)) return false;
+
+    // Trusted stores only
+    if (filters.trustedOnly ?? userPrefs.defaultFilters.trustedOnly) {
+      const trustedStoreIds = userPrefs.trustedStoreIds.length > 0
+        ? userPrefs.trustedStoreIds
+        : stores.filter(s => s.trustLevel === 'trusted' || s.trustLevel === 'verified').map(s => s.id);
+
+      const hasTrustedPrice = perfume.prices.some(p =>
+        trustedStoreIds.includes(p.storeId) &&
+        (p.availability === 'in_stock' || p.availability === 'limited')
+      );
+      if (!hasTrustedPrice) return false;
+    }
+
+    // In stock only
+    if (filters.inStockOnly ?? userPrefs.defaultFilters.inStockOnly) {
+      const hasInStock = perfume.prices.some(p =>
+        p.availability === 'in_stock' || p.availability === 'limited'
+      );
+      if (!hasInStock) return false;
+    }
+
+    // Price range filter (using best price)
+    if (filters.priceRange && perfume.bestPrice) {
+      if (perfume.bestPrice.price < filters.priceRange.min || perfume.bestPrice.price > filters.priceRange.max) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+}
+
+/**
+ * Sort perfumes based on criteria
+ */
+export function sortPerfumes(
+  perfumes: PerfumeWithPrices[],
+  sortBy: PerfumeFilters['sortBy'] = 'price',
+  sortOrder: PerfumeFilters['sortOrder'] = 'asc'
+): PerfumeWithPrices[] {
+  const multiplier = sortOrder === 'asc' ? 1 : -1;
+
+  return [...perfumes].sort((a, b) => {
+    let comparison = 0;
+
+    switch (sortBy) {
+      case 'name':
+        comparison = a.name.localeCompare(b.name);
+        break;
+      case 'brand':
+        comparison = a.brand.localeCompare(b.brand) || a.name.localeCompare(b.name);
+        break;
+      case 'price':
+        const priceA = a.bestPrice?.price ?? Infinity;
+        const priceB = b.bestPrice?.price ?? Infinity;
+        comparison = priceA - priceB;
+        break;
+      case 'pricePerMl':
+        const ppmA = a.bestPrice?.pricePerMl ?? Infinity;
+        const ppmB = b.bestPrice?.pricePerMl ?? Infinity;
+        comparison = ppmA - ppmB;
+        break;
+      case 'updatedAt':
+        const dateA = new Date(a.updatedAt).getTime();
+        const dateB = new Date(b.updatedAt).getTime();
+        comparison = dateA - dateB;
+        break;
+      default:
+        comparison = 0;
+    }
+
+    return comparison * multiplier;
+  });
+}
+
+/**
+ * Get unique brands from perfumes
+ */
+export function getUniqueBrands(perfumes: PerfumeWithPrices[]): string[] {
+  return [...new Set(perfumes.map(p => p.brand))].sort();
+}
+
+/**
+ * Get unique concentrations from perfumes
+ */
+export function getUniqueConcentrations(perfumes: PerfumeWithPrices[]): string[] {
+  return [...new Set(perfumes.map(p => p.concentration))].sort();
+}
+
+/**
+ * Get unique sizes from perfumes
+ */
+export function getUniqueSizes(perfumes: PerfumeWithPrices[]): number[] {
+  return [...new Set(perfumes.map(p => p.sizeMl))].sort((a, b) => a - b);
+}
+
+/**
+ * Get price range (min/max) from perfumes
+ */
+export function getPriceRange(perfumes: PerfumeWithPrices[]): { min: number; max: number } {
+  const prices = perfumes
+    .flatMap(p => p.prices.filter(pr => pr.availability === 'in_stock' || pr.availability === 'limited'))
+    .map(p => p.price);
+
+  if (prices.length === 0) return { min: 0, max: 0 };
+
+  return {
+    min: Math.floor(Math.min(...prices)),
+    max: Math.ceil(Math.max(...prices)),
+  };
+}
+
+/**
+ * Debounce function
+ */
+export function debounce<T extends (...args: unknown[]) => unknown>(
+  fn: T,
+  delay: number
+): (...args: Parameters<T>) => void {
+  let timeoutId: ReturnType<typeof setTimeout>;
+  return (...args: Parameters<T>) => {
+    clearTimeout(timeoutId);
+    timeoutId = setTimeout(() => fn(...args), delay);
+  };
+}
+
+/**
+ * Generate unique ID
+ */
+export function generateId(): string {
+  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+}
+
+/**
+ * Format date for display
+ */
+export function formatDate(dateString: string, locale = 'es-ES'): string {
+  return new Date(dateString).toLocaleDateString(locale, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+/**
+ * Format relative time (e.g., "hace 2 días")
+ */
+export function formatRelativeTime(dateString: string, locale = 'es-ES'): string {
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const diffMinutes = Math.floor(diffMs / (1000 * 60));
+
+  if (diffDays > 0) {
+    return diffDays === 1 ? 'hace 1 día' : `hace ${diffDays} días`;
+  }
+  if (diffHours > 0) {
+    return diffHours === 1 ? 'hace 1 hora' : `hace ${diffHours} horas`;
+  }
+  if (diffMinutes > 0) {
+    return diffMinutes === 1 ? 'hace 1 minuto' : `hace ${diffMinutes} minutos`;
+  }
+  return 'justo ahora';
+}
+
+/**
+ * Load user preferences from localStorage
+ */
+export function loadUserPreferences(): UserPreferences | null {
+  try {
+    const stored = localStorage.getItem('perfume-tracker-prefs');
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Save user preferences to localStorage
+ */
+export function saveUserPreferences(prefs: UserPreferences): void {
+  try {
+    localStorage.setItem('perfume-tracker-prefs', JSON.stringify(prefs));
+  } catch (e) {
+    console.warn('Failed to save preferences:', e);
+  }
+}
+
+/**
+ * Toggle store trust level in user preferences
+ */
+export function toggleStoreTrust(prefs: UserPreferences, storeId: string): UserPreferences {
+  const trusted = prefs.trustedStoreIds.includes(storeId);
+  return {
+    ...prefs,
+    trustedStoreIds: trusted
+      ? prefs.trustedStoreIds.filter(id => id !== storeId)
+      : [...prefs.trustedStoreIds, storeId],
+  };
+}
+
+/**
+ * Toggle store as preferred
+ */
+export function toggleStorePreferred(prefs: UserPreferences, storeId: string): UserPreferences {
+  const preferred = prefs.preferredStoreIds.includes(storeId);
+  return {
+    ...prefs,
+    preferredStoreIds: preferred
+      ? prefs.preferredStoreIds.filter(id => id !== storeId)
+      : [...prefs.preferredStoreIds, storeId],
+  };
+}

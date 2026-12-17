@@ -1,0 +1,126 @@
+/**
+ * StoreManager component - manage trusted and preferred stores
+ */
+
+import type { Store, UserPreferences } from '../types';
+import {
+  getTrustLevelLabel,
+  getTrustLevelColor,
+  getTrustIcon,
+  toggleStoreTrust,
+  toggleStorePreferred,
+  saveUserPreferences,
+} from '../utils/helpers';
+
+interface StoreManagerOptions {
+  stores: Store[];
+  userPrefs: UserPreferences;
+  onPrefsChange: (prefs: UserPreferences) => void;
+}
+
+export function createStoreManager(options: StoreManagerOptions): HTMLElement {
+  const { stores, userPrefs, onPrefsChange } = options;
+
+  const panel = document.createElement('aside');
+  panel.className = 'store-manager';
+  panel.id = 'store-manager';
+
+  let currentPrefs = { ...userPrefs };
+
+  panel.innerHTML = `
+    <div class="store-manager__header">
+      <h2>Mis tiendas</h2>
+      <p class="store-manager__subtitle">Marca tus tiendas de confianza y preferidas</p>
+    </div>
+
+    <div class="store-manager__body">
+      <ul class="store-list" id="store-list">
+        ${stores.map(store => createStoreRow(store, currentPrefs)).join('')}
+      </ul>
+    </div>
+
+    <div class="store-manager__footer">
+      <p class="store-manager__legend">
+        <span class="legend-item"><span class="badge badge--trust trust-trusted">${getTrustIcon('trusted')}</span> De confianza</span>
+        <span class="legend-item"><span class="badge badge--trust trust-verified">${getTrustIcon('verified')}</span> Verificada</span>
+        <span class="legend-item"><span class="badge badge--trust trust-unverified">${getTrustIcon('unverified')}</span> No verificada</span>
+        <span class="legend-item"><span class="badge badge--preferred">★</span> Preferida</span>
+      </p>
+    </div>
+  `;
+
+  // Event delegation for store actions
+  const list = panel.querySelector('#store-list')!;
+  list.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    const row = target.closest('.store-row');
+    if (!row) return;
+
+    const storeId = row.dataset.storeId!;
+    const store = stores.find(s => s.id === storeId);
+    if (!store) return;
+
+    if (target.closest('.btn-trust')) {
+      currentPrefs = toggleStoreTrust(currentPrefs, storeId);
+      onPrefsChange(currentPrefs);
+      updateStoreRow(row, store, currentPrefs);
+    } else if (target.closest('.btn-preferred')) {
+      currentPrefs = toggleStorePreferred(currentPrefs, storeId);
+      onPrefsChange(currentPrefs);
+      updateStoreRow(row, store, currentPrefs);
+    }
+  });
+
+  function createStoreRow(store: Store, prefs: UserPreferences): string {
+    const isTrusted = prefs.trustedStoreIds.includes(store.id);
+    const isPreferred = prefs.preferredStoreIds.includes(store.id);
+    const trustColor = getTrustLevelColor(store.trustLevel);
+
+    return `
+      <li class="store-row ${isPreferred ? 'preferred' : ''}" data-store-id="${store.id}">
+        <div class="store-info">
+          <div class="store-avatar">
+            ${store.name.charAt(0)}
+          </div>
+          <div class="store-details">
+            <span class="store-name">${escapeHtml(store.name)}</span>
+            <span class="store-url">${escapeHtml(store.baseUrl.replace(/^https?:\/\//, ''))}</span>
+          </div>
+        </div>
+
+        <div class="store-badges">
+          <span class="badge badge--trust ${trustColor}" title="${getTrustLevelLabel(store.trustLevel)}">
+            ${getTrustIcon(store.trustLevel)}
+          </span>
+          ${isPreferred ? '<span class="badge badge--preferred" title="Tienda preferida">★</span>' : ''}
+        </div>
+
+        <div class="store-actions">
+          <button class="btn-icon btn-trust ${isTrusted ? 'active' : ''}" title="${isTrusted ? 'Quitar de confianza' : 'Marcar como de confianza'}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+          </button>
+          <button class="btn-icon btn-preferred ${isPreferred ? 'active' : ''}" title="${isPreferred ? 'Quitar como preferida' : 'Marcar como preferida'}">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+          </button>
+        </div>
+      </li>
+    `;
+  }
+
+  function updateStoreRow(row: HTMLElement, store: Store, prefs: UserPreferences): void {
+    const isTrusted = prefs.trustedStoreIds.includes(store.id);
+    const isPreferred = prefs.preferredStoreIds.includes(store.id);
+
+    row.classList.toggle('preferred', isPreferred);
+    row.querySelector('.btn-trust')?.classList.toggle('active', isTrusted);
+    row.querySelector('.btn-preferred')?.classList.toggle('active', isPreferred);
+  }
+
+  return panel;
+}
+
+function escapeHtml(text: string): string {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
