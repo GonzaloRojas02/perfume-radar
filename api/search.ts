@@ -11,7 +11,7 @@
  * - Native fetch with AbortSignal.timeout()
  * - Parallel queries via Promise.allSettled
  * - Comprehensive error handling - never returns raw HTTP 500
- * - Custom parsers per platform (Tiendanube, Magento, VTEX)
+ * - Custom parsers per platform (Tiendanube, Magento, VTEX API)
  *
  * Response format (HTTP 200 always):
  * {
@@ -128,11 +128,21 @@ const STORE_CONFIGS: StoreConfig[] = [
     searchUrl: 'https://www.parfumerie.com.ar/catalogsearch/result/?q={query}',
     timeoutMs: 4500,
     headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
       'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Accept-Encoding': 'gzip, deflate, br, zstd',
       'Cache-Control': 'no-cache',
       'Pragma': 'no-cache',
+      'Referer': 'https://www.parfumerie.com.ar/',
+      'Sec-CH-UA': '"Not)A;Brand";v="99", "Google Chrome";v="127", "Chromium";v="127"',
+      'Sec-CH-UA-Mobile': '?0',
+      'Sec-CH-UA-Platform': '"Windows"',
+      'Sec-Fetch-Dest': 'document',
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Site': 'same-origin',
+      'Sec-Fetch-User': '?1',
+      'Upgrade-Insecure-Requests': '1',
     },
   },
   {
@@ -140,14 +150,23 @@ const STORE_CONFIGS: StoreConfig[] = [
     name: 'Juleriaque',
     baseUrl: 'https://www.juleriaque.com.ar',
     platform: 'vtex',
-    searchUrl: 'https://www.juleriaque.com.ar/s?q={query}&fuzzy=0&operator=and&facets=fuzzy%2Coperator&sort=score_desc&page=0',
+    // Use VTEX public catalog API instead of HTML parsing
+    searchUrl: 'https://www.juleriaque.com.ar/api/catalog_system/pub/products/search?ft={query}',
     timeoutMs: 4500,
     headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36',
+      'Accept': 'application/json, text/plain, */*',
       'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Accept-Encoding': 'gzip, deflate, br, zstd',
       'Cache-Control': 'no-cache',
       'Pragma': 'no-cache',
+      'Referer': 'https://www.juleriaque.com.ar/',
+      'Sec-CH-UA': '"Not)A;Brand";v="99", "Google Chrome";v="127", "Chromium";v="127"',
+      'Sec-CH-UA-Mobile': '?0',
+      'Sec-CH-UA-Platform': '"Windows"',
+      'Sec-Fetch-Dest': 'empty',
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Site': 'same-origin',
     },
   },
   // Ready for future activation - just add to ACTIVE_STORES array below
@@ -386,10 +405,44 @@ function extractMagentoProducts(html: string, baseUrl: string): MagentoProduct[]
 }
 
 // ============================================
-// VTEX HTML PARSER (Juleriaque)
+// VTEX API PARSER (Juleriaque) - Uses public catalog API
 // ============================================
 
-interface VtexProduct {
+interface VtexApiProduct {
+  productId: number;
+  productName: string;
+  brand: string;
+  link: string;
+  linkText: string;
+  items: Array<{
+    itemId: string;
+    name: string;
+    nameComplete: string;
+    complementName: string;
+    ean: string;
+    referenceId: string;
+    images: Array<{
+      imageId: string;
+      imageLabel: string;
+      imageUrl: string;
+      imageText: string;
+    }>;
+    sellers: Array<{
+      sellerId: string;
+      sellerName: string;
+      addToCartLink: string;
+      commertialOffer: {
+        Price: number;
+        ListPrice: number;
+        PriceWithoutDiscount: number;
+        AvailableQuantity: number;
+        IsAvailable: boolean;
+      };
+    }>;
+  }>;
+}
+
+function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
   name: string;
   brand?: string;
   price: number;
@@ -398,110 +451,45 @@ interface VtexProduct {
   availability: Availability;
   imageUrl?: string;
   productUrl: string;
-}
+}> {
+  const products: Array<{
+    name: string;
+    brand?: string;
+    price: number;
+    originalPrice?: number;
+    currency: string;
+    availability: Availability;
+    imageUrl?: string;
+    productUrl: string;
+  }> = [];
 
-function extractVtexProducts(html: string, baseUrl: string): VtexProduct[] {
-  const products: VtexProduct[] = [];
+  for (const product of data) {
+    // Skip if no items
+    if (!product.items || product.items.length === 0) continue;
 
-  // Try JSON-LD first (VTEX includes it on product listing)
-  const jsonLdProducts = extractJsonLdProducts(html);
-  if (jsonLdProducts.length > 0) {
-    for (const jsonLd of jsonLdProducts) {
-      const offer = jsonLd.offers;
-      if (!offer) continue;
+    const item = product.items[0];
+    const seller = item.sellers?.[0];
+    const offer = seller?.commertialOffer;
 
-      const price = typeof offer.price === 'string' ? parseFloat(offer.price) : offer.price;
+    if (!offer) continue;
 
-      let productUrl = jsonLd.mainEntityOfPage?.['@id'] || jsonLd['@id'] || baseUrl;
-      if (productUrl && !productUrl.startsWith('http')) {
-        productUrl = new URL(productUrl, baseUrl).href;
-      }
+    const price = offer.Price || 0;
+    const originalPrice = offer.ListPrice && offer.ListPrice > price ? offer.ListPrice : undefined;
+    const availability = offer.IsAvailable && offer.AvailableQuantity > 0 ? 'in_stock' : 'out_of_stock';
 
-      let imageUrl: string | undefined;
-      if (jsonLd.image) {
-        imageUrl = Array.isArray(jsonLd.image) ? jsonLd.image[0] : jsonLd.image;
-      }
-
-      let brand = '';
-      if (typeof jsonLd.brand === 'string') {
-        brand = jsonLd.brand;
-      } else if (jsonLd.brand && typeof jsonLd.brand === 'object' && jsonLd.brand.name) {
-        brand = jsonLd.brand.name;
-      }
-
-      products.push({
-        name: jsonLd.name || '',
-        brand,
-        price,
-        originalPrice: undefined,
-        currency: offer.priceCurrency || 'ARS',
-        availability: availabilityMap[offer.availability] || 'in_stock',
-        imageUrl,
-        productUrl,
-      });
+    let imageUrl: string | undefined;
+    if (item.images && item.images.length > 0) {
+      imageUrl = item.images[0].imageUrl;
     }
-    return products;
-  }
 
-  // Fallback: Parse VTEX shelf HTML (VTEX IO / Legacy)
-  // Pattern: <div class="vtex-product-summary-2-x-element" or similar
-  const shelfRegex = /<div[^>]*class="[^"]*vtex-product-summary[^"]*"[^>]*>([\s\S]*?)<\/div>\s*(?=<div[^>]*class="[^"]*vtex-product-summary|$)/gi;
-  let shelfMatch;
-
-  while ((shelfMatch = shelfRegex.exec(html)) !== null) {
-    const itemHtml = shelfMatch[1];
-
-    // Try to find product link
-    const linkRegex = /<a[^>]*href="([^"]*)"[^>]*>/i;
-    const linkMatch = linkRegex.exec(itemHtml);
-    if (!linkMatch) continue;
-
-    let productUrl = linkMatch[1];
+    let productUrl = product.link;
     if (productUrl && !productUrl.startsWith('http')) {
       productUrl = new URL(productUrl, baseUrl).href;
     }
 
-    // Extract name
-    const nameRegex = /<span[^>]*class="[^"]*vtex-product-summary-2-x-productBrand[^"]*"[^>]*>([\s\S]*?)<\/span>/i;
-    const brandRegex = /<span[^>]*class="[^"]*vtex-product-summary-2-x-productBrand[^"]*"[^>]*>([\s\S]*?)<\/span>/i;
-    const nameMatch = itemHtml.match(/<h3[^>]*class="[^"]*vtex-product-summary-2-x-productName[^"]*"[^>]*>([\s\S]*?)<\/h3>/i) ||
-                      itemHtml.match(/<span[^>]*class="[^"]*vtex-product-summary-2-x-productName[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
-    const brandMatch = brandRegex.exec(itemHtml);
-
-    if (!nameMatch) continue;
-
-    const rawName = nameMatch[1].replace(/<[^>]+>/g, '').trim();
-    const rawBrand = brandMatch ? brandMatch[1].replace(/<[^>]+>/g, '').trim() : undefined;
-
-    // Extract price (VTEX uses integer cents in data attributes or formatted text)
-    const priceRegex = /<span[^>]*class="[^"]*vtex-product-price-1-x-sellingPrice[^"]*"[^>]*>([\s\S]*?)<\/span>/i;
-    const priceMatch = priceRegex.exec(itemHtml);
-    let price = 0;
-    if (priceMatch) {
-      const priceText = priceMatch[1].replace(/<[^>]+>/g, '').replace(/[^\d.,]/g, '').replace('.', '').replace(',', '.');
-      price = parseFloat(priceText) || 0;
-    }
-
-    // Extract original price
-    const originalPriceRegex = /<span[^>]*class="[^"]*vtex-product-price-1-x-listPrice[^"]*"[^>]*>([\s\S]*?)<\/span>/i;
-    const originalPriceMatch = originalPriceRegex.exec(itemHtml);
-    let originalPrice: number | undefined;
-    if (originalPriceMatch) {
-      const priceText = originalPriceMatch[1].replace(/<[^>]+>/g, '').replace(/[^\d.,]/g, '').replace('.', '').replace(',', '.');
-      originalPrice = parseFloat(priceText) || undefined;
-    }
-
-    // Extract image
-    const imageRegex = /<img[^>]*class="[^"]*vtex-product-summary-2-x-image[^"]*"[^>]*src="([^"]*)"[^>]*>/i;
-    const imageMatch = imageRegex.exec(itemHtml);
-    const imageUrl = imageMatch ? imageMatch[1] : undefined;
-
-    // Availability
-    const availability = itemHtml.includes('out-of-stock') || itemHtml.includes('indisponivel') ? 'out_of_stock' : 'in_stock';
-
     products.push({
-      name: rawName,
-      brand: rawBrand,
+      name: product.productName || item.nameComplete || '',
+      brand: product.brand || undefined,
       price,
       originalPrice,
       currency: 'ARS',
@@ -709,8 +697,6 @@ async function searchStore(
       return { results: [], error: errors.join('; ') };
     }
 
-    const html = await response.text();
-
     // Parse based on platform
     let parsedProducts: Array<{
       name: string;
@@ -724,7 +710,8 @@ async function searchStore(
     }> = [];
 
     if (store.platform === 'tiendanube') {
-      // Bagliore, Rouge, Pigmento - use JSON-LD
+      // Bagliore, Rouge, Pigmento - use JSON-LD from HTML
+      const html = await response.text();
       const jsonLdProducts = extractJsonLdProducts(html);
       if (jsonLdProducts.length === 0) {
         console.log(`[API Search] ${store.name}: No JSON-LD products found`);
@@ -746,11 +733,13 @@ async function searchStore(
         }
       }
     } else if (store.platform === 'magento') {
-      // Parfumerie - use Magento parser
+      // Parfumerie - use Magento HTML parser
+      const html = await response.text();
       parsedProducts = extractMagentoProducts(html, store.baseUrl);
     } else if (store.platform === 'vtex') {
-      // Juleriaque - use VTEX parser
-      parsedProducts = extractVtexProducts(html, store.baseUrl);
+      // Juleriaque - use VTEX public catalog API (JSON response)
+      const jsonData = await response.json() as VtexApiProduct[];
+      parsedProducts = parseVtexApiProducts(jsonData, store.baseUrl);
     }
 
     // Filter and convert to LiveSearchResult
