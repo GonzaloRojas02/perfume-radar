@@ -1,10 +1,12 @@
 """
 Parfumerie Live Search API - Python Backend
 Uses curl_cffi to bypass 403 blocks from Vercel IPs.
+Optionally uses ScraperAPI when SCRAPER_API_KEY is set.
 Run locally: uvicorn main:app --reload --port 8000
 """
 
 import json
+import os
 import re
 import time
 from dataclasses import dataclass, asdict
@@ -14,6 +16,16 @@ from fastapi import FastAPI, Query, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from curl_cffi import requests
 from bs4 import BeautifulSoup
+
+# ============================================
+# SCRAPERAPI CONFIGURATION
+# ============================================
+SCRAPER_API_KEY = os.getenv("SCRAPER_API_KEY")
+SCRAPER_API_URL = "https://api.scraperapi.com"
+
+# In-memory cache with 3-hour TTL (3 * 60 * 60 = 10800 seconds)
+CACHE_TTL_SECONDS = 10800
+_search_cache: dict[str, tuple[list[SearchResult], Optional[str], float]] = {}
 
 app = FastAPI(title="Perfume Radar - Live Search API")
 
@@ -264,20 +276,50 @@ def parse_magento_html(html: str, base_url: str) -> list[SearchResult]:
 
 
 def scrape_parfumerie(query: str) -> tuple[list[SearchResult], Optional[str]]:
-    """Scrape Parfumerie search results."""
+    """Scrape Parfumerie search results with optional ScraperAPI and in-memory cache."""
+    # Check cache first
+    cache_key = query.lower().strip()
+    now = time.time()
+    if cache_key in _search_cache:
+        cached_results, cached_error, cached_time = _search_cache[cache_key]
+        if now - cached_time < CACHE_TTL_SECONDS:
+            print(f"[Cache HIT] query='{query}'")
+            return cached_results, cached_error
+        else:
+            # Expired, remove from cache
+            del _search_cache[cache_key]
+
     url = PARFUMERIE_SEARCH_URL.format(query=query)
     error = None
+    html = ""
 
     try:
-        response = requests.get(
-            url,
-            headers=DEFAULT_HEADERS,
-            impersonate="chrome",
-            timeout=10,
-        )
+        if SCRAPER_API_KEY:
+            # Use ScraperAPI
+            print(f"[ScraperAPI] query='{query}'")
+            response = requests.get(
+                SCRAPER_API_URL,
+                params={
+                    "api_key": SCRAPER_API_KEY,
+                    "url": url,
+                    "country_code": "ar",
+                },
+                timeout=30,
+            )
+        else:
+            # Use curl_cffi with Chrome impersonation
+            print(f"[curl_cffi] query='{query}'")
+            response = requests.get(
+                url,
+                headers=DEFAULT_HEADERS,
+                impersonate="chrome",
+                timeout=10,
+            )
 
         if response.status_code != 200:
             error = f"HTTP {response.status_code}"
+            # Cache error too to avoid hammering
+            _search_cache[cache_key] = ([], error, now)
             return [], error
 
         html = response.text
@@ -295,10 +337,13 @@ def scrape_parfumerie(query: str) -> tuple[list[SearchResult], Optional[str]]:
         if not results:
             results = parse_magento_html(html, url)
 
+        # Cache successful results
+        _search_cache[cache_key] = (results, error, now)
         return results, error
 
     except Exception as e:
         error = str(e)
+        _search_cache[cache_key] = ([], error, now)
         return [], error
 
 
