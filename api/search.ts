@@ -1,17 +1,18 @@
 /**
- * Vercel Serverless Function - Real-time Perfume Search (Bagliore)
+ * Vercel Serverless Function - Real-time Multi-Store Perfume Search
  *
  * GET /api/search?q=perfume+name
  *
- * Searches Bagliore in real-time using their search endpoint and returns
+ * Searches multiple Argentine perfume stores in parallel and returns
  * structured product data with prices in ARS.
  *
  * Fully self-contained for Vercel serverless environment:
- * - Uses native fetch with AbortSignal.timeout()
- * - No external imports (avoids broken relative paths in serverless)
+ * - Zero external imports (no broken relative paths in serverless)
+ * - Native fetch with AbortSignal.timeout()
+ * - Parallel queries via Promise.allSettled
  * - Comprehensive error handling - never returns raw HTTP 500
  *
- * Response format (HTTP 200 on success, HTTP 200 with error info on failure):
+ * Response format (HTTP 200 always):
  * {
  *   "success": true,
  *   "query": "Hawas Ice",
@@ -35,21 +36,12 @@
  *       "searchedAt": "2024-12-17T..."
  *     }
  *   ],
- *   "totalFound": 1,
+ *   "totalFound": 3,
  *   "durationMs": 1234,
- *   "storeId": "bagliore",
- *   "error": undefined
- * }
- *
- * Error response (still HTTP 200, never 500):
- * {
- *   "success": false,
- *   "query": "hawas",
- *   "results": [],
- *   "totalFound": 0,
- *   "durationMs": 1234,
- *   "storeId": "bagliore",
- *   "error": "No se pudo conectar con Bagliore: timeout"
+ *   "storesQueried": ["bagliore", "parfumerie", "juleriaque"],
+ *   "storesSucceeded": ["bagliore", "parfumerie"],
+ *   "storesFailed": ["juleriaque"],
+ *   "errors": { "juleriaque": "Timeout al conectar (3500ms)" }
  * }
  */
 
@@ -59,24 +51,35 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 // TYPES (self-contained, no external imports)
 // ============================================
 
+type Currency = 'ARS';
+type Availability = 'in_stock' | 'out_of_stock' | 'limited' | 'pre_order' | 'discontinued';
+type Gender = 'Men' | 'Women' | 'Unisex';
+type Concentration = 'Parfum' | 'EDP' | 'EDT' | 'EDC' | 'Aftershave' | 'Extrait';
+type StoreId = 'bagliore' | 'parfumerie' | 'juleriaque' | 'rouge' | 'pigmento' | 'oasis-esencias' | 'lumia-concept';
+
 interface LiveSearchResult {
   name: string;
   brand: string;
-  concentration: string;
+  concentration: Concentration | string;
   sizeMl: number;
-  gender: 'Men' | 'Women' | 'Unisex';
+  gender: Gender;
   price: number;
-  currency: 'ARS';
-  availability: 'in_stock' | 'out_of_stock' | 'limited' | 'pre_order' | 'discontinued';
+  currency: Currency;
+  availability: Availability;
   stockCount?: number;
   imageUrl?: string;
   productUrl: string;
-  storeId: 'bagliore';
-  storeName: 'Bagliore';
+  storeId: StoreId;
+  storeName: string;
   isPromotion: boolean;
   originalPrice?: number;
   query: string;
   searchedAt: string;
+}
+
+interface StoreError {
+  storeId: StoreId;
+  message: string;
 }
 
 interface LiveSearchResponse {
@@ -85,32 +88,129 @@ interface LiveSearchResponse {
   results: LiveSearchResult[];
   totalFound: number;
   durationMs: number;
-  storeId: 'bagliore';
-  error?: string;
+  storesQueried: StoreId[];
+  storesSucceeded: StoreId[];
+  storesFailed: StoreId[];
+  errors: Record<StoreId, string>;
 }
 
 // ============================================
-// CONFIGURATION
+// STORE CONFIGURATIONS
 // ============================================
 
-const BAGLIORE_CONFIG = {
-  storeId: 'bagliore' as const,
-  storeName: 'Bagliore' as const,
-  baseUrl: 'https://bagliore.com.ar',
-  searchUrl: 'https://bagliore.com.ar/search?q={query}',
-  alternateSearchUrl: 'https://bagliore.com.ar/productos?q={query}',
-  timeoutMs: 5000,
-  headers: {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
-    'Cache-Control': 'no-cache',
-    'Pragma': 'no-cache',
+interface StoreConfig {
+  id: StoreId;
+  name: string;
+  baseUrl: string;
+  searchUrls: string[]; // Multiple URL patterns to try
+  timeoutMs: number;
+  headers: Record<string, string>;
+  // Parser hints for non-standard JSON-LD
+  parserHints?: {
+    productUrlSelector?: string; // CSS selector if JSON-LD fails
+    priceSelector?: string;
+    nameSelector?: string;
+  };
+}
+
+const STORE_CONFIGS: StoreConfig[] = [
+  {
+    id: 'bagliore',
+    name: 'Bagliore',
+    baseUrl: 'https://www.bagliore.com.ar',
+    searchUrls: [
+      'https://www.bagliore.com.ar/search?q={query}',
+      'https://www.bagliore.com.ar/productos?q={query}',
+    ],
+    timeoutMs: 3500,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    },
   },
-} as const;
+  {
+    id: 'parfumerie',
+    name: 'Parfumerie',
+    baseUrl: 'https://www.parfumerie.com.ar',
+    searchUrls: [
+      'https://www.parfumerie.com.ar/search?q={query}',
+      'https://www.parfumerie.com.ar/productos?q={query}',
+      'https://www.parfumerie.com.ar/collections/todos?q={query}',
+    ],
+    timeoutMs: 3500,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    },
+  },
+  {
+    id: 'juleriaque',
+    name: 'Juleriaque',
+    baseUrl: 'https://www.juleriaque.com.ar',
+    searchUrls: [
+      'https://www.juleriaque.com.ar/search?q={query}',
+      'https://www.juleriaque.com.ar/productos?q={query}',
+      'https://www.juleriaque.com.ar/collections/todos?q={query}',
+    ],
+    timeoutMs: 3500,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    },
+  },
+  // Ready for future activation - just add to activeStores array below
+  {
+    id: 'rouge',
+    name: 'Rouge',
+    baseUrl: 'https://www.rouge.com.ar',
+    searchUrls: [
+      'https://www.rouge.com.ar/search?q={query}',
+      'https://www.rouge.com.ar/productos?q={query}',
+      'https://www.rouge.com.ar/collections/todos?q={query}',
+    ],
+    timeoutMs: 3500,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    },
+  },
+  {
+    id: 'pigmento',
+    name: 'Pigmento',
+    baseUrl: 'https://www.pigmento.com.ar',
+    searchUrls: [
+      'https://www.pigmento.com.ar/search?q={query}',
+      'https://www.pigmento.com.ar/productos?q={query}',
+      'https://www.pigmento.com.ar/collections/todos?q={query}',
+    ],
+    timeoutMs: 3500,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    },
+  },
+];
+
+// Active stores to query (add more as they're verified)
+const ACTIVE_STORES: StoreId[] = ['bagliore', 'parfumerie', 'juleriaque'];
 
 // ============================================
-// JSON-LD EXTRACTION
+// JSON-LD EXTRACTION (shared logic)
 // ============================================
 
 interface JsonLdProduct {
@@ -192,19 +292,19 @@ function extractJsonLdProducts(html: string): JsonLdProduct[] {
 }
 
 // ============================================
-// NAME PARSING
+// NAME PARSING (shared logic)
 // ============================================
 
 function parseProductName(fullName: string): {
   sizeMl: number | undefined;
   concentration: string | undefined;
-  gender: 'Men' | 'Women' | 'Unisex' | undefined;
+  gender: Gender | undefined;
   cleanName: string;
 } {
   let cleanName = fullName.trim();
   let sizeMl: number | undefined;
   let concentration: string | undefined;
-  let gender: 'Men' | 'Women' | 'Unisex' | undefined;
+  let gender: Gender | undefined;
 
   // Extract size (ml)
   const sizeMatch = fullName.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
@@ -228,9 +328,9 @@ function parseProductName(fullName: string): {
 
   // Extract gender
   const genderPatterns = [
-    { pattern: /\b(Mujer|Women|Femenino|Para mujer|Dama)\b/i, value: 'Women' as const },
-    { pattern: /\b(Hombre|Men|Masculino|Para hombre|Caballero)\b/i, value: 'Men' as const },
-    { pattern: /\b(Unisex|Mixto|Unissex)\b/i, value: 'Unisex' as const },
+    { pattern: /\b(Mujer|Women|Femenino|Para mujer|Dama)\b/i, value: 'Women' as Gender },
+    { pattern: /\b(Hombre|Men|Masculino|Para hombre|Caballero)\b/i, value: 'Men' as Gender },
+    { pattern: /\b(Unisex|Mixto|Unissex)\b/i, value: 'Unisex' as Gender },
   ];
   for (const { pattern, value } of genderPatterns) {
     if (pattern.test(fullName)) {
@@ -268,7 +368,7 @@ function normalizeConcentration(input: string): string {
   return map[normalized] || input.toUpperCase();
 }
 
-const availabilityMap: Record<string, LiveSearchResult['availability']> = {
+const availabilityMap: Record<string, Availability> = {
   'http://schema.org/InStock': 'in_stock',
   'https://schema.org/InStock': 'in_stock',
   'InStock': 'in_stock',
@@ -292,7 +392,9 @@ const availabilityMap: Record<string, LiveSearchResult['availability']> = {
 
 function parseJsonLdProduct(
   jsonLd: JsonLdProduct,
-  sourceUrl: string
+  sourceUrl: string,
+  storeId: StoreId,
+  storeName: string
 ): Omit<LiveSearchResult, 'query' | 'searchedAt' | 'storeId' | 'storeName'> | null {
   try {
     // Brand extraction
@@ -308,7 +410,7 @@ function parseJsonLdProduct(
     if (!offer) return null;
 
     const price = typeof offer.price === 'string' ? parseFloat(offer.price) : offer.price;
-    const currency = (offer.priceCurrency as 'ARS') || 'ARS';
+    const currency = (offer.priceCurrency as Currency) || 'ARS';
 
     const availability = availabilityMap[offer.availability] || 'in_stock';
     const stockCount = offer.inventoryLevel?.value;
@@ -342,58 +444,44 @@ function parseJsonLdProduct(
       originalPrice: undefined,
     };
   } catch (error) {
-    console.error('[API Search] Error parsing JSON-LD product:', error);
+    console.error(`[API Search] Error parsing JSON-LD product for ${storeId}:`, error);
     return null;
   }
 }
 
 // ============================================
-// FETCH WITH TIMEOUT (using AbortSignal.timeout)
+// FETCH WITH TIMEOUT (native AbortSignal.timeout)
 // ============================================
 
-async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
-  // Use native AbortSignal.timeout (Node 18+/Vercel compatible)
+async function fetchWithTimeout(url: string, timeoutMs: number, headers: Record<string, string>): Promise<Response> {
   const response = await fetch(url, {
-    headers: BAGLIORE_CONFIG.headers,
+    headers,
     signal: AbortSignal.timeout(timeoutMs),
   });
   return response;
 }
 
 // ============================================
-// LIVE SEARCH FUNCTION
+// SINGLE STORE SEARCH
 // ============================================
 
-async function searchBaglioreLive(query: string): Promise<LiveSearchResponse> {
+async function searchStore(
+  store: StoreConfig,
+  query: string
+): Promise<{ results: LiveSearchResult[]; error?: string }> {
   const startTime = Date.now();
   const errors: string[] = [];
   const results: LiveSearchResult[] = [];
 
-  if (!query || query.trim().length < 2) {
-    return {
-      success: false,
-      query,
-      results: [],
-      totalFound: 0,
-      durationMs: Date.now() - startTime,
-      storeId: BAGLIORE_CONFIG.storeId,
-      error: 'Query too short (minimum 2 characters)',
-    };
-  }
-
   const searchQuery = query.trim();
   const encodedQuery = encodeURIComponent(searchQuery);
 
-  // Try primary search URL, then alternate
-  const searchUrls = [
-    BAGLIORE_CONFIG.searchUrl.replace('{query}', encodedQuery),
-    BAGLIORE_CONFIG.alternateSearchUrl.replace('{query}', encodedQuery),
-  ];
+  for (const searchUrlTemplate of store.searchUrls) {
+    const searchUrl = searchUrlTemplate.replace('{query}', encodedQuery);
 
-  for (const searchUrl of searchUrls) {
     try {
-      console.log(`[API Search] Searching: ${searchUrl}`);
-      const response = await fetchWithTimeout(searchUrl, BAGLIORE_CONFIG.timeoutMs);
+      console.log(`[API Search] ${store.name} searching: ${searchUrl}`);
+      const response = await fetchWithTimeout(searchUrl, store.timeoutMs, store.headers);
 
       if (!response.ok) {
         errors.push(`HTTP ${response.status} for ${searchUrl}`);
@@ -404,13 +492,13 @@ async function searchBaglioreLive(query: string): Promise<LiveSearchResponse> {
       const jsonLdProducts = extractJsonLdProducts(html);
 
       if (jsonLdProducts.length === 0) {
-        console.log(`[API Search] No JSON-LD products found on ${searchUrl}`);
+        console.log(`[API Search] ${store.name}: No JSON-LD products found on ${searchUrl}`);
         continue;
       }
 
       // Parse each product
       for (const jsonLd of jsonLdProducts) {
-        const parsed = parseJsonLdProduct(jsonLd, searchUrl);
+        const parsed = parseJsonLdProduct(jsonLd, searchUrl, store.id, store.name);
         if (parsed) {
           // Filter by query relevance (basic check)
           const fullName = `${parsed.brand} ${parsed.name}`.toLowerCase();
@@ -423,14 +511,14 @@ async function searchBaglioreLive(query: string): Promise<LiveSearchResponse> {
               ...parsed,
               query: searchQuery,
               searchedAt: new Date().toISOString(),
-              storeId: BAGLIORE_CONFIG.storeId,
-              storeName: BAGLIORE_CONFIG.storeName,
+              storeId: store.id,
+              storeName: store.name,
             });
           }
         }
       }
 
-      // If we got results, break (don't try alternate URL)
+      // If we got results, break (don't try alternate URLs)
       if (results.length > 0) break;
 
     } catch (error) {
@@ -438,14 +526,14 @@ async function searchBaglioreLive(query: string): Promise<LiveSearchResponse> {
       // Provide user-friendly error messages
       let friendlyError = errMsg;
       if (errMsg.includes('timeout') || errMsg.includes('Timeout') || errMsg.includes('aborted')) {
-        friendlyError = `Timeout al conectar con ${BAGLIORE_CONFIG.storeName} (${BAGLIORE_CONFIG.timeoutMs}ms)`;
+        friendlyError = `Timeout al conectar con ${store.name} (${store.timeoutMs}ms)`;
       } else if (errMsg.includes('ENOTFOUND') || errMsg.includes('ECONNREFUSED') || errMsg.includes('network')) {
-        friendlyError = `No se pudo conectar con ${BAGLIORE_CONFIG.storeName} (error de red)`;
+        friendlyError = `No se pudo conectar con ${store.name} (error de red)`;
       } else if (errMsg.includes('403') || errMsg.includes('401')) {
-        friendlyError = `${BAGLIORE_CONFIG.storeName} bloqueó la solicitud (posible anti-bot)`;
+        friendlyError = `${store.name} bloqueó la solicitud (posible anti-bot)`;
       }
       errors.push(`Error searching ${searchUrl}: ${friendlyError}`);
-      console.error(`[API Search] Error searching ${searchUrl}:`, error);
+      console.error(`[API Search] ${store.name} error searching ${searchUrl}:`, error);
     }
   }
 
@@ -455,29 +543,95 @@ async function searchBaglioreLive(query: string): Promise<LiveSearchResponse> {
   );
 
   const durationMs = Date.now() - startTime;
+  console.log(`[API Search] ${store.name} completed in ${durationMs}ms: ${uniqueResults.length} results${errors.length > 0 ? `, errors: ${errors.join('; ')}` : ''}`);
 
-  // Return HTTP 200-compatible response even on failure
-  // (Never throw - always return structured response)
-  if (uniqueResults.length === 0 && errors.length > 0) {
+  return {
+    results: uniqueResults,
+    error: errors.length > 0 ? errors.join('; ') : undefined,
+  };
+}
+
+// ============================================
+// MULTI-STORE PARALLEL SEARCH
+// ============================================
+
+async function searchAllStores(query: string): Promise<LiveSearchResponse> {
+  const startTime = Date.now();
+
+  // Get active store configs
+  const activeConfigs = STORE_CONFIGS.filter(c => ACTIVE_STORES.includes(c.id));
+
+  if (activeConfigs.length === 0) {
     return {
       success: false,
-      query: searchQuery,
+      query,
       results: [],
       totalFound: 0,
-      durationMs,
-      storeId: BAGLIORE_CONFIG.storeId,
-      error: errors.join('; '),
+      durationMs: Date.now() - startTime,
+      storesQueried: [],
+      storesSucceeded: [],
+      storesFailed: [],
+      errors: {},
     };
   }
 
+  // Query all stores in parallel with Promise.allSettled
+  const storePromises = activeConfigs.map(config =>
+    searchStore(config, query).then(
+      ({ results, error }) => ({ storeId: config.id, results, error }),
+      (err) => ({ storeId: config.id, results: [] as LiveSearchResult[], error: String(err) })
+    )
+  );
+
+  const settled = await Promise.allSettled(storePromises);
+
+  // Aggregate results
+  const allResults: LiveSearchResult[] = [];
+  const storesSucceeded: StoreId[] = [];
+  const storesFailed: StoreId[] = [];
+  const errors: Record<StoreId, string> = {};
+
+  for (const outcome of settled) {
+    if (outcome.status === 'fulfilled') {
+      const { storeId, results, error } = outcome.value;
+      if (results.length > 0) {
+        allResults.push(...results);
+        storesSucceeded.push(storeId);
+      }
+      if (error) {
+        errors[storeId] = error;
+        if (results.length === 0) {
+          storesFailed.push(storeId);
+        }
+      }
+    } else {
+      // This shouldn't happen with allSettled, but safety net
+      const storeId = activeConfigs[settled.indexOf(outcome)]?.id;
+      if (storeId) {
+        storesFailed.push(storeId);
+        errors[storeId] = outcome.reason instanceof Error ? outcome.reason.message : 'Unknown error';
+      }
+    }
+  }
+
+  // Global deduplication by productUrl (across stores)
+  const uniqueResults = allResults.filter((result, index, self) =>
+    index === self.findIndex(r => r.productUrl === result.productUrl)
+  );
+
+  const durationMs = Date.now() - startTime;
+  const storesQueried = activeConfigs.map(c => c.id);
+
   return {
     success: uniqueResults.length > 0,
-    query: searchQuery,
+    query,
     results: uniqueResults,
     totalFound: uniqueResults.length,
     durationMs,
-    storeId: BAGLIORE_CONFIG.storeId,
-    error: errors.length > 0 ? errors.join('; ') : undefined,
+    storesQueried,
+    storesSucceeded,
+    storesFailed,
+    errors,
   };
 }
 
@@ -534,25 +688,25 @@ export default async function handler(
   }
 
   try {
-    // Search Bagliore in real-time
-    const result = await searchBaglioreLive(query);
+    // Search all active stores in parallel
+    const result = await searchAllStores(query);
 
-    // Always return HTTP 200 (or 206 for partial success), never 500
-    // The response body contains success/error info
-    res.status(result.success ? 200 : 206).json(result);
+    // Always return HTTP 200 (never 500) - response body contains success/error info
+    res.status(200).json(result);
 
   } catch (error) {
-    // This should never happen now, but safety net
+    // Safety net - should never happen with allSettled
     console.error('[API Search] Unexpected error in handler:', error);
-    const durationMs = 0;
     res.status(200).json({
       success: false,
       query,
       results: [],
       totalFound: 0,
-      durationMs,
-      storeId: 'bagliore',
-      error: 'Error interno del servidor',
+      durationMs: 0,
+      storesQueried: ACTIVE_STORES,
+      storesSucceeded: [],
+      storesFailed: ACTIVE_STORES,
+      errors: Object.fromEntries(ACTIVE_STORES.map(s => [s, 'Error interno del servidor'])),
     });
   }
 }
