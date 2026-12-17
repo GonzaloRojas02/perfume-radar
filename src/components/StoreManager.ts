@@ -53,7 +53,7 @@ export function createStoreManager(options: StoreManagerOptions): HTMLElement {
   const list = panel.querySelector('#store-list')!;
   list.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
-    const row = target.closest('.store-row');
+    const row = target.closest<HTMLElement>('.store-row');
     if (!row) return;
 
     const storeId = row.dataset.storeId!;

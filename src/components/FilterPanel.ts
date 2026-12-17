@@ -44,7 +44,8 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
   // Current filters state
   let currentFilters = { ...initialFilters };
 
-  const debouncedOnChange = debounce((filters: PerfumeFilters) => {
+  const debouncedOnChange = debounce((...args: unknown[]) => {
+    const filters = args[0] as PerfumeFilters;
     currentFilters = filters;
     onFiltersChange(filters);
   }, 300);
@@ -329,8 +330,8 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
     // Reset UI
     queryInput!.value = '';
     brandSelect!.value = '';
-    panel.querySelectorAll('#filter-concentration input[type="checkbox"]').forEach((cb: HTMLInputElement) => { cb.checked = false; });
-    panel.querySelectorAll('#filter-gender input[type="checkbox"]').forEach((cb: HTMLInputElement) => { cb.checked = false; });
+    panel.querySelectorAll<HTMLInputElement>('#filter-concentration input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+    panel.querySelectorAll<HTMLInputElement>('#filter-gender input[type="checkbox"]').forEach(cb => { cb.checked = false; });
     sizeMinInput!.value = '';
     sizeMaxInput!.value = '';
     priceMinInput!.value = '';
