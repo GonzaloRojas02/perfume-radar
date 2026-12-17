@@ -1,6 +1,6 @@
 /**
  * Main Application - Perfume Price Tracker (Live Search Only)
- * Searches stores in real-time via Vercel Serverless Function
+ * Searches stores in real-time via Vercel Serverless Function + Python Backend
  */
 
 import type { PerfumeWithPrices, Store, UserPreferences, Currency, Availability, Concentration, Gender } from './types';
@@ -8,6 +8,15 @@ import { defaultUserPreferences } from './data/sample-data';
 import { createPerfumeCard } from './components/PerfumeCard';
 import { createFilterPanel } from './components/FilterPanel';
 import { createStoreManager } from './components/StoreManager';
+
+// ============================================
+// ENVIRONMENT CONFIGURATION
+// ============================================
+
+/** Python backend URL for Parfumerie search (configured via VITE_PYTHON_API_URL env var) */
+const PYTHON_API_URL = import.meta.env.VITE_PYTHON_API_URL || 'https://perfume-radar-api-xe9k.onrender.com';
+/** Timeout for Python backend requests */
+const PYTHON_API_TIMEOUT_MS = 8000;
 
 // ============================================
 // STATE
@@ -180,33 +189,97 @@ async function handleSearch(query: string): Promise<void> {
   try {
     showLoading(true);
 
-    const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+    // Search both sources in parallel
+    const [vercelData, pythonData] = await Promise.allSettled([
+      fetchVercelSearch(query),
+      fetchPythonSearch(query),
+    ]);
 
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    // Merge results from both sources
+    const allResults: LiveSearchResult[] = [];
+    const errors: string[] = [];
+
+    if (vercelData.status === 'fulfilled' && vercelData.value) {
+      allResults.push(...vercelData.value.results);
+      if (vercelData.value.errors) {
+        errors.push(...Object.values(vercelData.value.errors));
+      }
+    } else if (vercelData.status === 'rejected') {
+      errors.push(`Vercel API: ${vercelData.reason?.message || 'Unknown error'}`);
+      console.error('Vercel search failed:', vercelData.reason);
     }
 
-    const data: LiveSearchResponse = await response.json();
+    if (pythonData.status === 'fulfilled' && pythonData.value) {
+      allResults.push(...pythonData.value.results);
+      if (pythonData.value.errors) {
+        errors.push(...Object.values(pythonData.value.errors));
+      }
+    } else if (pythonData.status === 'rejected') {
+      errors.push(`Python API: ${pythonData.reason?.message || 'Unknown error'}`);
+      console.error('Python search failed:', pythonData.reason);
+    }
 
-    if (!data.success || data.results.length === 0) {
-      showEmptyState(query, getErrorMessage(data.errors) || 'No se encontraron resultados');
+    // Deduplicate by productUrl
+    const uniqueResults = allResults.filter((result, index, self) =>
+      index === self.findIndex(r => r.productUrl === result.productUrl)
+    );
+
+    if (uniqueResults.length === 0) {
+      const errorMsg = errors.length > 0 ? errors.join('; ') : 'No se encontraron resultados';
+      showEmptyState(query, errorMsg);
       return;
     }
 
     // Convert live search results to PerfumeWithPrices format
-    const livePerfumes = data.results.map(result => convertLiveResultToPerfume(result));
+    const livePerfumes = uniqueResults.map(result => convertLiveResultToPerfume(result));
 
     // Apply current sort
     const sorted = sortPerfumes(livePerfumes, currentFilters.sortBy, currentFilters.sortOrder);
 
     // Render with live search banner
-    renderLiveResults(sorted, query, data.totalFound);
+    renderLiveResults(sorted, query, uniqueResults.length);
 
   } catch (error) {
     console.error('Live search failed:', error);
     showErrorState(query, error instanceof Error ? error.message : 'Intenta nuevamente más tarde');
   } finally {
     showLoading(false);
+  }
+}
+
+/**
+ * Fetch search results from Vercel Serverless Function
+ */
+async function fetchVercelSearch(query: string): Promise<LiveSearchResponse | null> {
+  const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+  }
+  return response.json() as Promise<LiveSearchResponse>;
+}
+
+/**
+ * Fetch search results from Python backend with timeout
+ */
+async function fetchPythonSearch(query: string): Promise<LiveSearchResponse | null> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), PYTHON_API_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(`${PYTHON_API_URL}/search?q=${encodeURIComponent(query)}`, {
+      signal: controller.signal,
+      headers: {
+        'Accept': 'application/json',
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    return response.json() as Promise<LiveSearchResponse>;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
