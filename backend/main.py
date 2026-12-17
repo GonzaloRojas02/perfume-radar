@@ -296,30 +296,29 @@ def scrape_parfumerie(query: str) -> tuple[list[SearchResult], Optional[str]]:
     try:
         if SCRAPER_API_KEY:
             # Use ScraperAPI
-            print(f"[ScraperAPI] query='{query}'")
+            print(f"[ScraperAPI] GET query='{query}'")
             response = requests.get(
                 SCRAPER_API_URL,
                 params={
                     "api_key": SCRAPER_API_KEY,
                     "url": url,
-                    "country_code": "ar",
                 },
-                timeout=30,
+                timeout=60,
             )
+            print(f"[ScraperAPI] status={response.status_code} html_len={len(response.text)}")
         else:
             # Use curl_cffi with Chrome impersonation
-            print(f"[curl_cffi] query='{query}'")
+            print(f"[curl_cffi] GET query='{query}'")
             response = requests.get(
                 url,
                 headers=DEFAULT_HEADERS,
                 impersonate="chrome",
                 timeout=10,
             )
+            print(f"[curl_cffi] status={response.status_code} html_len={len(response.text)}")
 
         if response.status_code != 200:
             error = f"HTTP {response.status_code}"
-            # Cache error too to avoid hammering
-            _search_cache[cache_key] = ([], error, now)
             return [], error
 
         html = response.text
@@ -337,13 +336,13 @@ def scrape_parfumerie(query: str) -> tuple[list[SearchResult], Optional[str]]:
         if not results:
             results = parse_magento_html(html, url)
 
-        # Cache successful results
-        _search_cache[cache_key] = (results, error, now)
+        # Cache only successful results (len > 0)
+        if results:
+            _search_cache[cache_key] = (results, error, now)
         return results, error
 
     except Exception as e:
         error = str(e)
-        _search_cache[cache_key] = ([], error, now)
         return [], error
 
 
