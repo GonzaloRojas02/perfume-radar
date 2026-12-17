@@ -1188,6 +1188,57 @@ ul, ol {
 }
 
 /* ============================================
+   Filter Search Row
+   ============================================ */
+
+.filter-search-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.filter-search-row .filter-input {
+  flex: 1;
+}
+
+.filter-search-row .btn {
+  flex-shrink: 0;
+}
+
+/* Spin animation for live search button */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+/* Live search banner */
+.live-search-banner {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--color-primary-light);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  color: var(--color-primary);
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+}
+
+.live-search-banner svg {
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+
+.live-search-banner strong {
+  color: var(--color-primary);
+}
+
+/* ============================================
    Animations
    ============================================ */
 

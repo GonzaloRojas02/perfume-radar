@@ -18,6 +18,7 @@ interface FilterPanelOptions {
   perfumes: PerfumeWithPrices[];
   stores: Store[];
   userPrefs: UserPreferences;
+  onLiveSearch?: (query: string) => Promise<void>;
 }
 
 export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
@@ -63,13 +64,21 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
       <!-- Search -->
       <section class="filter-section">
         <label for="filter-query" class="filter-label">Buscar</label>
-        <input
-          type="search"
-          id="filter-query"
-          class="filter-input"
-          placeholder="Marca, nombre..."
-          value="${escapeHtml(currentFilters.query || '')}"
-        >
+        <div class="filter-search-row">
+          <input
+            type="search"
+            id="filter-query"
+            class="filter-input"
+            placeholder="Marca, nombre..."
+            value="${escapeHtml(currentFilters.query || '')}"
+          >
+          ${options.onLiveSearch ? `
+            <button type="button" class="btn btn--primary btn--sm" id="live-search-btn" title="Buscar en vivo en Bagliore">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+              Buscar en vivo
+            </button>
+          ` : ''}
+        </div>
       </section>
 
       <!-- Brand -->
@@ -212,6 +221,9 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
   const queryInput = panel.querySelector('#filter-query') as HTMLInputElement;
   queryInput?.addEventListener('input', debouncedHandleQuery);
 
+  const liveSearchBtn = panel.querySelector('#live-search-btn') as HTMLButtonElement;
+  liveSearchBtn?.addEventListener('click', handleLiveSearch);
+
   const brandSelect = panel.querySelector('#filter-brand') as HTMLSelectElement;
   brandSelect?.addEventListener('change', handleSelectChange);
 
@@ -321,6 +333,28 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
       sortBy: sortBy as PerfumeFilters['sortBy'],
       sortOrder: (sortOrder as PerfumeFilters['sortOrder']) || 'asc',
     });
+  }
+
+  async function handleLiveSearch() {
+    const query = queryInput?.value?.trim();
+    if (!query) return;
+
+    // Show loading state
+    liveSearchBtn!.disabled = true;
+    liveSearchBtn!.innerHTML = `
+      <svg class="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-opacity="1"/></svg>
+      Buscando...
+    `;
+
+    try {
+      await options.onLiveSearch!(query);
+    } finally {
+      liveSearchBtn!.disabled = false;
+      liveSearchBtn!.innerHTML = `
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        Buscar en vivo
+      `;
+    }
   }
 
   function handleReset() {
