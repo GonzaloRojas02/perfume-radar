@@ -159,6 +159,7 @@ interface LiveSearchResult {
   stockCount?: number;
   imageUrl?: string;
   productUrl: string;
+  url?: string; // fallback field for APIs that return 'url' instead of 'productUrl'
   storeId: string;
   storeName: string;
   isPromotion: boolean;
@@ -219,9 +220,10 @@ async function handleSearch(query: string): Promise<void> {
       console.error('Python search failed:', pythonData.reason);
     }
 
-    // Deduplicate by productUrl
+    // Deduplicate by productUrl (fallback to url if productUrl not present)
+    const getProductUrl = (r: LiveSearchResult) => r.productUrl || r.url || '';
     const uniqueResults = allResults.filter((result, index, self) =>
-      index === self.findIndex(r => r.productUrl === result.productUrl)
+      index === self.findIndex(r => getProductUrl(r) === getProductUrl(result))
     );
 
     if (uniqueResults.length === 0) {
@@ -230,8 +232,15 @@ async function handleSearch(query: string): Promise<void> {
       return;
     }
 
-    // Convert live search results to PerfumeWithPrices format
-    const livePerfumes = uniqueResults.map(result => convertLiveResultToPerfume(result));
+    // Convert live search results to PerfumeWithPrices format, with error handling per item
+    const livePerfumes: PerfumeWithPrices[] = [];
+    for (const result of uniqueResults) {
+      try {
+        livePerfumes.push(convertLiveResultToPerfume(result));
+      } catch (err) {
+        console.warn('Failed to convert live search result:', err, result);
+      }
+    }
 
     // Apply current sort
     const sorted = sortPerfumes(livePerfumes, currentFilters.sortBy, currentFilters.sortOrder);
@@ -510,7 +519,9 @@ function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices
   };
 
   const availability = availabilityMap[result.availability] || 'in_stock';
-  const id = result.productUrl.split('/').filter(Boolean).pop() || `live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  // Use productUrl with fallback to url for compatibility with different API responses
+  const productUrl = result.productUrl || result.url || '';
+  const id = productUrl.split('/').filter(Boolean).pop() || `live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
   const priceEntry = {
     id: `live-${id}-${result.storeId}`,
@@ -518,7 +529,7 @@ function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices
     storeId: result.storeId,
     price: result.price,
     currency: result.currency as Currency,
-    productUrl: result.productUrl,
+    productUrl: productUrl,
     availability,
     isPromotion: result.isPromotion,
     originalPrice: result.originalPrice,
