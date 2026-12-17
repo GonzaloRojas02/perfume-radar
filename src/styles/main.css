@@ -1238,6 +1238,38 @@ ul, ol {
   color: var(--color-primary);
 }
 
+/* Welcome state */
+.welcome-state {
+  padding: 6rem 2rem !important;
+}
+
+.welcome-state h2 {
+  margin-bottom: 1rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.welcome-state p {
+  margin-bottom: 0.5rem;
+  font-size: 1rem;
+  color: var(--color-text-secondary);
+}
+
+.welcome-state .empty-state__hint {
+  font-size: 0.875rem !important;
+  color: var(--color-text-muted) !important;
+  font-style: italic;
+}
+
+/* Filter hint */
+.filter-hint {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  font-style: italic;
+  margin-top: 0.25rem;
+}
+
 /* ============================================
    Animations
    ============================================ */
