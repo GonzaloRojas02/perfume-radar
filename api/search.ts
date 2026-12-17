@@ -11,6 +11,7 @@
  * - Native fetch with AbortSignal.timeout()
  * - Parallel queries via Promise.allSettled
  * - Comprehensive error handling - never returns raw HTTP 500
+ * - Custom parsers per platform (Tiendanube, Magento, VTEX)
  *
  * Response format (HTTP 200 always):
  * {
@@ -77,11 +78,6 @@ interface LiveSearchResult {
   searchedAt: string;
 }
 
-interface StoreError {
-  storeId: StoreId;
-  message: string;
-}
-
 interface LiveSearchResponse {
   success: boolean;
   query: string;
@@ -102,15 +98,10 @@ interface StoreConfig {
   id: StoreId;
   name: string;
   baseUrl: string;
-  searchUrls: string[]; // Multiple URL patterns to try
+  platform: 'tiendanube' | 'magento' | 'vtex'; // Determines parser
+  searchUrl: string; // Single URL with {query} placeholder
   timeoutMs: number;
   headers: Record<string, string>;
-  // Parser hints for non-standard JSON-LD
-  parserHints?: {
-    productUrlSelector?: string; // CSS selector if JSON-LD fails
-    priceSelector?: string;
-    nameSelector?: string;
-  };
 }
 
 const STORE_CONFIGS: StoreConfig[] = [
@@ -118,11 +109,9 @@ const STORE_CONFIGS: StoreConfig[] = [
     id: 'bagliore',
     name: 'Bagliore',
     baseUrl: 'https://www.bagliore.com.ar',
-    searchUrls: [
-      'https://www.bagliore.com.ar/search?q={query}',
-      'https://www.bagliore.com.ar/productos?q={query}',
-    ],
-    timeoutMs: 3500,
+    platform: 'tiendanube',
+    searchUrl: 'https://www.bagliore.com.ar/search?q={query}',
+    timeoutMs: 4500,
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -135,12 +124,9 @@ const STORE_CONFIGS: StoreConfig[] = [
     id: 'parfumerie',
     name: 'Parfumerie',
     baseUrl: 'https://www.parfumerie.com.ar',
-    searchUrls: [
-      'https://www.parfumerie.com.ar/search?q={query}',
-      'https://www.parfumerie.com.ar/productos?q={query}',
-      'https://www.parfumerie.com.ar/collections/todos?q={query}',
-    ],
-    timeoutMs: 3500,
+    platform: 'magento',
+    searchUrl: 'https://www.parfumerie.com.ar/catalogsearch/result/?q={query}',
+    timeoutMs: 4500,
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -153,12 +139,9 @@ const STORE_CONFIGS: StoreConfig[] = [
     id: 'juleriaque',
     name: 'Juleriaque',
     baseUrl: 'https://www.juleriaque.com.ar',
-    searchUrls: [
-      'https://www.juleriaque.com.ar/search?q={query}',
-      'https://www.juleriaque.com.ar/productos?q={query}',
-      'https://www.juleriaque.com.ar/collections/todos?q={query}',
-    ],
-    timeoutMs: 3500,
+    platform: 'vtex',
+    searchUrl: 'https://www.juleriaque.com.ar/s?q={query}&fuzzy=0&operator=and&facets=fuzzy%2Coperator&sort=score_desc&page=0',
+    timeoutMs: 4500,
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -167,17 +150,14 @@ const STORE_CONFIGS: StoreConfig[] = [
       'Pragma': 'no-cache',
     },
   },
-  // Ready for future activation - just add to activeStores array below
+  // Ready for future activation - just add to ACTIVE_STORES array below
   {
     id: 'rouge',
     name: 'Rouge',
     baseUrl: 'https://www.rouge.com.ar',
-    searchUrls: [
-      'https://www.rouge.com.ar/search?q={query}',
-      'https://www.rouge.com.ar/productos?q={query}',
-      'https://www.rouge.com.ar/collections/todos?q={query}',
-    ],
-    timeoutMs: 3500,
+    platform: 'tiendanube',
+    searchUrl: 'https://www.rouge.com.ar/search?q={query}',
+    timeoutMs: 4500,
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -190,12 +170,9 @@ const STORE_CONFIGS: StoreConfig[] = [
     id: 'pigmento',
     name: 'Pigmento',
     baseUrl: 'https://www.pigmento.com.ar',
-    searchUrls: [
-      'https://www.pigmento.com.ar/search?q={query}',
-      'https://www.pigmento.com.ar/productos?q={query}',
-      'https://www.pigmento.com.ar/collections/todos?q={query}',
-    ],
-    timeoutMs: 3500,
+    platform: 'tiendanube',
+    searchUrl: 'https://www.pigmento.com.ar/search?q={query}',
+    timeoutMs: 4500,
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -210,7 +187,7 @@ const STORE_CONFIGS: StoreConfig[] = [
 const ACTIVE_STORES: StoreId[] = ['bagliore', 'parfumerie', 'juleriaque'];
 
 // ============================================
-// JSON-LD EXTRACTION (shared logic)
+// JSON-LD EXTRACTION (shared logic for Tiendanube)
 // ============================================
 
 interface JsonLdProduct {
@@ -286,6 +263,252 @@ function extractJsonLdProducts(html: string): JsonLdProduct[] {
     } catch {
       // Ignore malformed JSON-LD
     }
+  }
+
+  return products;
+}
+
+// ============================================
+// MAGENTO HTML PARSER (Parfumerie)
+// ============================================
+
+interface MagentoProduct {
+  name: string;
+  brand?: string;
+  price: number;
+  originalPrice?: number;
+  currency: string;
+  availability: Availability;
+  imageUrl?: string;
+  productUrl: string;
+}
+
+function extractMagentoProducts(html: string, baseUrl: string): MagentoProduct[] {
+  const products: MagentoProduct[] = [];
+
+  // Try JSON-LD first (Magento 2 includes it)
+  const jsonLdProducts = extractJsonLdProducts(html);
+  if (jsonLdProducts.length > 0) {
+    for (const jsonLd of jsonLdProducts) {
+      const offer = jsonLd.offers;
+      if (!offer) continue;
+
+      const price = typeof offer.price === 'string' ? parseFloat(offer.price) : offer.price;
+      let originalPrice: number | undefined;
+      if (jsonLd.offers?.priceSpecification) {
+        const spec = jsonLd.offers.priceSpecification;
+        if (spec && typeof spec === 'object' && 'price' in spec) {
+          originalPrice = typeof spec.price === 'string' ? parseFloat(spec.price) : spec.price;
+        }
+      }
+
+      let productUrl = jsonLd.mainEntityOfPage?.['@id'] || jsonLd['@id'] || baseUrl;
+      if (productUrl && !productUrl.startsWith('http')) {
+        productUrl = new URL(productUrl, baseUrl).href;
+      }
+
+      let imageUrl: string | undefined;
+      if (jsonLd.image) {
+        imageUrl = Array.isArray(jsonLd.image) ? jsonLd.image[0] : jsonLd.image;
+      }
+
+      let brand = '';
+      if (typeof jsonLd.brand === 'string') {
+        brand = jsonLd.brand;
+      } else if (jsonLd.brand && typeof jsonLd.brand === 'object' && jsonLd.brand.name) {
+        brand = jsonLd.brand.name;
+      }
+
+      products.push({
+        name: jsonLd.name || '',
+        brand,
+        price,
+        originalPrice,
+        currency: offer.priceCurrency || 'ARS',
+        availability: availabilityMap[offer.availability] || 'in_stock',
+        imageUrl,
+        productUrl,
+      });
+    }
+    return products;
+  }
+
+  // Fallback: Parse HTML product grid (Magento 2 default structure)
+  // Pattern: <li class="item product product-item"> or <div class="product-item-info">
+  const productItemRegex = /<li[^>]*class="[^"]*product[^"]*"[^>]*>([\s\S]*?)<\/li>/gi;
+  let itemMatch;
+
+  while ((itemMatch = productItemRegex.exec(html)) !== null) {
+    const itemHtml = itemMatch[1];
+
+    // Extract product name and URL
+    const nameLinkRegex = /<a[^>]*class="[^"]*product-item-link[^"]*"[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/i;
+    const nameMatch = nameLinkRegex.exec(itemHtml);
+    if (!nameMatch) continue;
+
+    let productUrl = nameMatch[1];
+    if (productUrl && !productUrl.startsWith('http')) {
+      productUrl = new URL(productUrl, baseUrl).href;
+    }
+    const rawName = nameMatch[2].replace(/<[^>]+>/g, '').trim();
+
+    // Extract price
+    const priceRegex = /<span[^>]*class="[^"]*price[^"]*"[^>]*data-price-amount="([\d.]+)"[^>]*>/i;
+    const priceMatch = priceRegex.exec(itemHtml);
+    const price = priceMatch ? parseFloat(priceMatch[1]) : 0;
+
+    // Extract original price (if on sale)
+    const oldPriceRegex = /<span[^>]*class="[^"]*old-price[^"]*"[^>]*data-price-amount="([\d.]+)"[^>]*>/i;
+    const oldPriceMatch = oldPriceRegex.exec(itemHtml);
+    const originalPrice = oldPriceMatch ? parseFloat(oldPriceMatch[1]) : undefined;
+
+    // Extract image
+    const imageRegex = /<img[^>]*class="[^"]*product-image-photo[^"]*"[^>]*src="([^"]*)"[^>]*>/i;
+    const imageMatch = imageRegex.exec(itemHtml);
+    const imageUrl = imageMatch ? imageMatch[1] : undefined;
+
+    // Extract availability (check for out-of-stock class)
+    const availability = itemHtml.includes('out-of-stock') || itemHtml.includes('unavailable') ? 'out_of_stock' : 'in_stock';
+
+    products.push({
+      name: rawName,
+      brand: undefined, // Will be parsed from name
+      price,
+      originalPrice,
+      currency: 'ARS',
+      availability,
+      imageUrl,
+      productUrl,
+    });
+  }
+
+  return products;
+}
+
+// ============================================
+// VTEX HTML PARSER (Juleriaque)
+// ============================================
+
+interface VtexProduct {
+  name: string;
+  brand?: string;
+  price: number;
+  originalPrice?: number;
+  currency: string;
+  availability: Availability;
+  imageUrl?: string;
+  productUrl: string;
+}
+
+function extractVtexProducts(html: string, baseUrl: string): VtexProduct[] {
+  const products: VtexProduct[] = [];
+
+  // Try JSON-LD first (VTEX includes it on product listing)
+  const jsonLdProducts = extractJsonLdProducts(html);
+  if (jsonLdProducts.length > 0) {
+    for (const jsonLd of jsonLdProducts) {
+      const offer = jsonLd.offers;
+      if (!offer) continue;
+
+      const price = typeof offer.price === 'string' ? parseFloat(offer.price) : offer.price;
+
+      let productUrl = jsonLd.mainEntityOfPage?.['@id'] || jsonLd['@id'] || baseUrl;
+      if (productUrl && !productUrl.startsWith('http')) {
+        productUrl = new URL(productUrl, baseUrl).href;
+      }
+
+      let imageUrl: string | undefined;
+      if (jsonLd.image) {
+        imageUrl = Array.isArray(jsonLd.image) ? jsonLd.image[0] : jsonLd.image;
+      }
+
+      let brand = '';
+      if (typeof jsonLd.brand === 'string') {
+        brand = jsonLd.brand;
+      } else if (jsonLd.brand && typeof jsonLd.brand === 'object' && jsonLd.brand.name) {
+        brand = jsonLd.brand.name;
+      }
+
+      products.push({
+        name: jsonLd.name || '',
+        brand,
+        price,
+        originalPrice: undefined,
+        currency: offer.priceCurrency || 'ARS',
+        availability: availabilityMap[offer.availability] || 'in_stock',
+        imageUrl,
+        productUrl,
+      });
+    }
+    return products;
+  }
+
+  // Fallback: Parse VTEX shelf HTML (VTEX IO / Legacy)
+  // Pattern: <div class="vtex-product-summary-2-x-element" or similar
+  const shelfRegex = /<div[^>]*class="[^"]*vtex-product-summary[^"]*"[^>]*>([\s\S]*?)<\/div>\s*(?=<div[^>]*class="[^"]*vtex-product-summary|$)/gi;
+  let shelfMatch;
+
+  while ((shelfMatch = shelfRegex.exec(html)) !== null) {
+    const itemHtml = shelfMatch[1];
+
+    // Try to find product link
+    const linkRegex = /<a[^>]*href="([^"]*)"[^>]*>/i;
+    const linkMatch = linkRegex.exec(itemHtml);
+    if (!linkMatch) continue;
+
+    let productUrl = linkMatch[1];
+    if (productUrl && !productUrl.startsWith('http')) {
+      productUrl = new URL(productUrl, baseUrl).href;
+    }
+
+    // Extract name
+    const nameRegex = /<span[^>]*class="[^"]*vtex-product-summary-2-x-productBrand[^"]*"[^>]*>([\s\S]*?)<\/span>/i;
+    const brandRegex = /<span[^>]*class="[^"]*vtex-product-summary-2-x-productBrand[^"]*"[^>]*>([\s\S]*?)<\/span>/i;
+    const nameMatch = itemHtml.match(/<h3[^>]*class="[^"]*vtex-product-summary-2-x-productName[^"]*"[^>]*>([\s\S]*?)<\/h3>/i) ||
+                      itemHtml.match(/<span[^>]*class="[^"]*vtex-product-summary-2-x-productName[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
+    const brandMatch = brandRegex.exec(itemHtml);
+
+    if (!nameMatch) continue;
+
+    const rawName = nameMatch[1].replace(/<[^>]+>/g, '').trim();
+    const rawBrand = brandMatch ? brandMatch[1].replace(/<[^>]+>/g, '').trim() : undefined;
+
+    // Extract price (VTEX uses integer cents in data attributes or formatted text)
+    const priceRegex = /<span[^>]*class="[^"]*vtex-product-price-1-x-sellingPrice[^"]*"[^>]*>([\s\S]*?)<\/span>/i;
+    const priceMatch = priceRegex.exec(itemHtml);
+    let price = 0;
+    if (priceMatch) {
+      const priceText = priceMatch[1].replace(/<[^>]+>/g, '').replace(/[^\d.,]/g, '').replace('.', '').replace(',', '.');
+      price = parseFloat(priceText) || 0;
+    }
+
+    // Extract original price
+    const originalPriceRegex = /<span[^>]*class="[^"]*vtex-product-price-1-x-listPrice[^"]*"[^>]*>([\s\S]*?)<\/span>/i;
+    const originalPriceMatch = originalPriceRegex.exec(itemHtml);
+    let originalPrice: number | undefined;
+    if (originalPriceMatch) {
+      const priceText = originalPriceMatch[1].replace(/<[^>]+>/g, '').replace(/[^\d.,]/g, '').replace('.', '').replace(',', '.');
+      originalPrice = parseFloat(priceText) || undefined;
+    }
+
+    // Extract image
+    const imageRegex = /<img[^>]*class="[^"]*vtex-product-summary-2-x-image[^"]*"[^>]*src="([^"]*)"[^>]*>/i;
+    const imageMatch = imageRegex.exec(itemHtml);
+    const imageUrl = imageMatch ? imageMatch[1] : undefined;
+
+    // Availability
+    const availability = itemHtml.includes('out-of-stock') || itemHtml.includes('indisponivel') ? 'out_of_stock' : 'in_stock';
+
+    products.push({
+      name: rawName,
+      brand: rawBrand,
+      price,
+      originalPrice,
+      currency: 'ARS',
+      availability,
+      imageUrl,
+      productUrl,
+    });
   }
 
   return products;
@@ -387,7 +610,7 @@ const availabilityMap: Record<string, Availability> = {
 };
 
 // ============================================
-// PARSE JSON-LD PRODUCT
+// PARSE JSON-LD PRODUCT (Tiendanube)
 // ============================================
 
 function parseJsonLdProduct(
@@ -462,7 +685,7 @@ async function fetchWithTimeout(url: string, timeoutMs: number, headers: Record<
 }
 
 // ============================================
-// SINGLE STORE SEARCH
+// SINGLE STORE SEARCH (with platform-specific parsing)
 // ============================================
 
 async function searchStore(
@@ -475,66 +698,105 @@ async function searchStore(
 
   const searchQuery = query.trim();
   const encodedQuery = encodeURIComponent(searchQuery);
+  const searchUrl = store.searchUrl.replace('{query}', encodedQuery);
 
-  for (const searchUrlTemplate of store.searchUrls) {
-    const searchUrl = searchUrlTemplate.replace('{query}', encodedQuery);
+  try {
+    console.log(`[API Search] ${store.name} searching: ${searchUrl}`);
+    const response = await fetchWithTimeout(searchUrl, store.timeoutMs, store.headers);
 
-    try {
-      console.log(`[API Search] ${store.name} searching: ${searchUrl}`);
-      const response = await fetchWithTimeout(searchUrl, store.timeoutMs, store.headers);
+    if (!response.ok) {
+      errors.push(`HTTP ${response.status} for ${searchUrl}`);
+      return { results: [], error: errors.join('; ') };
+    }
 
-      if (!response.ok) {
-        errors.push(`HTTP ${response.status} for ${searchUrl}`);
-        continue;
-      }
+    const html = await response.text();
 
-      const html = await response.text();
+    // Parse based on platform
+    let parsedProducts: Array<{
+      name: string;
+      brand?: string;
+      price: number;
+      originalPrice?: number;
+      currency: string;
+      availability: Availability;
+      imageUrl?: string;
+      productUrl: string;
+    }> = [];
+
+    if (store.platform === 'tiendanube') {
+      // Bagliore, Rouge, Pigmento - use JSON-LD
       const jsonLdProducts = extractJsonLdProducts(html);
-
       if (jsonLdProducts.length === 0) {
-        console.log(`[API Search] ${store.name}: No JSON-LD products found on ${searchUrl}`);
-        continue;
-      }
-
-      // Parse each product
-      for (const jsonLd of jsonLdProducts) {
-        const parsed = parseJsonLdProduct(jsonLd, searchUrl, store.id, store.name);
-        if (parsed) {
-          // Filter by query relevance (basic check)
-          const fullName = `${parsed.brand} ${parsed.name}`.toLowerCase();
-          if (
-            fullName.includes(searchQuery.toLowerCase()) ||
-            parsed.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            parsed.brand.toLowerCase().includes(searchQuery.toLowerCase())
-          ) {
-            results.push({
-              ...parsed,
-              query: searchQuery,
-              searchedAt: new Date().toISOString(),
-              storeId: store.id,
-              storeName: store.name,
+        console.log(`[API Search] ${store.name}: No JSON-LD products found`);
+      } else {
+        for (const jsonLd of jsonLdProducts) {
+          const parsed = parseJsonLdProduct(jsonLd, searchUrl, store.id, store.name);
+          if (parsed) {
+            parsedProducts.push({
+              name: parsed.name,
+              brand: parsed.brand,
+              price: parsed.price,
+              originalPrice: parsed.originalPrice,
+              currency: parsed.currency,
+              availability: parsed.availability,
+              imageUrl: parsed.imageUrl,
+              productUrl: parsed.productUrl,
             });
           }
         }
       }
-
-      // If we got results, break (don't try alternate URLs)
-      if (results.length > 0) break;
-
-    } catch (error) {
-      const errMsg = error instanceof Error ? error.message : 'Unknown error';
-      // Provide user-friendly error messages
-      let friendlyError = errMsg;
-      if (errMsg.includes('timeout') || errMsg.includes('Timeout') || errMsg.includes('aborted')) {
-        friendlyError = `Timeout al conectar con ${store.name} (${store.timeoutMs}ms)`;
-      } else if (errMsg.includes('ENOTFOUND') || errMsg.includes('ECONNREFUSED') || errMsg.includes('network')) {
-        friendlyError = `No se pudo conectar con ${store.name} (error de red)`;
-      } else if (errMsg.includes('403') || errMsg.includes('401')) {
-        friendlyError = `${store.name} bloqueó la solicitud (posible anti-bot)`;
-      }
-      errors.push(`Error searching ${searchUrl}: ${friendlyError}`);
-      console.error(`[API Search] ${store.name} error searching ${searchUrl}:`, error);
+    } else if (store.platform === 'magento') {
+      // Parfumerie - use Magento parser
+      parsedProducts = extractMagentoProducts(html, store.baseUrl);
+    } else if (store.platform === 'vtex') {
+      // Juleriaque - use VTEX parser
+      parsedProducts = extractVtexProducts(html, store.baseUrl);
     }
+
+    // Filter and convert to LiveSearchResult
+    for (const prod of parsedProducts) {
+      // Filter by query relevance
+      const fullName = `${prod.brand || ''} ${prod.name}`.toLowerCase();
+      if (
+        fullName.includes(searchQuery.toLowerCase()) ||
+        prod.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (prod.brand && prod.brand.toLowerCase().includes(searchQuery.toLowerCase()))
+      ) {
+        const { sizeMl, concentration, gender, cleanName } = parseProductName(prod.name);
+
+        results.push({
+          name: cleanName,
+          brand: prod.brand || 'Unknown',
+          price: prod.price,
+          currency: prod.currency as Currency,
+          availability: prod.availability,
+          imageUrl: prod.imageUrl,
+          productUrl: prod.productUrl,
+          concentration: concentration || 'EDP',
+          gender: gender || 'Unisex',
+          sizeMl: sizeMl || 0,
+          isPromotion: !!prod.originalPrice && prod.originalPrice > prod.price,
+          originalPrice: prod.originalPrice,
+          query: searchQuery,
+          searchedAt: new Date().toISOString(),
+          storeId: store.id,
+          storeName: store.name,
+        });
+      }
+    }
+
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : 'Unknown error';
+    let friendlyError = errMsg;
+    if (errMsg.includes('timeout') || errMsg.includes('Timeout') || errMsg.includes('aborted')) {
+      friendlyError = `Timeout al conectar con ${store.name} (${store.timeoutMs}ms)`;
+    } else if (errMsg.includes('ENOTFOUND') || errMsg.includes('ECONNREFUSED') || errMsg.includes('network')) {
+      friendlyError = `No se pudo conectar con ${store.name} (error de red)`;
+    } else if (errMsg.includes('403') || errMsg.includes('401')) {
+      friendlyError = `${store.name} bloqueó la solicitud (posible anti-bot)`;
+    }
+    errors.push(`Error searching ${searchUrl}: ${friendlyError}`);
+    console.error(`[API Search] ${store.name} error:`, error);
   }
 
   // Deduplicate by productUrl
@@ -605,7 +867,6 @@ async function searchAllStores(query: string): Promise<LiveSearchResponse> {
         }
       }
     } else {
-      // This shouldn't happen with allSettled, but safety net
       const storeId = activeConfigs[settled.indexOf(outcome)]?.id;
       if (storeId) {
         storesFailed.push(storeId);
