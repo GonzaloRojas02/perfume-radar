@@ -197,7 +197,7 @@ async function main(): Promise<void> {
 }
 
 // Run if executed directly
-if (import.meta.url === `file://${process.argv[1]}` || require.main === module) {
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1].endsWith('cli.ts')) {
   main().catch(console.error);
 }
 

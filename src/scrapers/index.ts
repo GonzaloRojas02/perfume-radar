@@ -13,7 +13,7 @@ import { createBaglioreScraper } from './bagliore';
  * Registry of available scrapers
  */
 export const scrapersRegistry: Map<string, () => IStoreScraper> = new Map([
-  ['bagliore-ar', createBaglioreScraper],
+  ['bagliore', createBaglioreScraper],
 ]);
 
 /**

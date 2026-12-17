@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "lastUpdated": "2026-12-17T04:14:39.268Z",
+  "stores": [
+    {
+      "id": "bagliore",
+      "name": "Bagliore",
+      "baseUrl": "https://bagliore.com.ar",
+      "trustLevel": "trusted",
+      "isActive": true,
+      "country": "AR",
+      "currency": "ARS",
+      "createdAt": "2024-01-15T10:00:00Z",
+      "updatedAt": "2026-12-17T04:14:23.274Z"
+    }
+  ]
+}

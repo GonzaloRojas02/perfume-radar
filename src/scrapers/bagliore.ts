@@ -23,13 +23,16 @@ import type { Currency, Availability, Concentration, Gender } from '../types';
  * Bagliore store configuration
  */
 const BAGLIORE_CONFIG: ScraperConfig = {
-  storeId: 'bagliore-ar',
+  storeId: 'bagliore',
   baseUrl: 'https://bagliore.com.ar',
   listingUrls: [
-    'https://bagliore.com.ar',
-    // Category pages - common Tiendanube patterns
+    // Try common Tiendanube collection paths
+    'https://bagliore.com.ar/collections/all',
     'https://bagliore.com.ar/collections/todos',
     'https://bagliore.com.ar/collections/perfumes',
+    'https://bagliore.com.ar/collections/fragancias',
+    'https://bagliore.com.ar/perfumes',
+    'https://bagliore.com.ar/productos',
   ],
   timeoutMs: 15000,
   rateLimitMs: 1000,
@@ -71,40 +74,56 @@ interface JsonLdProduct {
 function extractJsonLdProducts(html: string): JsonLdProduct[] {
   const products: JsonLdProduct[] = [];
 
-  // Find all JSON-LD script tags
+  // Find all JSON-LD script tags - more flexible regex to handle extra attributes
   const jsonLdRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
   let match;
 
   while ((match = jsonLdRegex.exec(html)) !== null) {
     try {
       const jsonText = match[1].trim();
-      // Handle multiple objects concatenated (common in Tiendanube)
-      const objects = jsonText.split('\n').filter(line => line.trim().startsWith('{'));
 
-      for (const objText of objects) {
-        try {
-          const parsed = JSON.parse(objText);
-          if (parsed['@type'] === 'Product' || (Array.isArray(parsed) && parsed.some(p => p['@type'] === 'Product'))) {
-            const productsArray = Array.isArray(parsed) ? parsed : [parsed];
-            for (const p of productsArray) {
-              if (p['@type'] === 'Product') {
-                products.push(p as JsonLdProduct);
-              }
-            }
-          }
-        } catch {
-          // Try parsing the whole block as array
+      // First try parsing as single object or array
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(jsonText);
+      } catch {
+        // If that fails, try extracting individual objects from concatenated JSON
+        const objects = jsonText.split('\n').filter(line => line.trim().startsWith('{'));
+        for (const objText of objects) {
           try {
-            const parsed = JSON.parse(jsonText);
-            if (Array.isArray(parsed)) {
+            parsed = JSON.parse(objText);
+            if (parsed && typeof parsed === 'object' && '@type' in parsed && parsed['@type'] === 'Product') {
+              products.push(parsed as JsonLdProduct);
+            } else if (Array.isArray(parsed)) {
               for (const p of parsed) {
-                if (p['@type'] === 'Product') {
+                if (p && typeof p === 'object' && '@type' in p && p['@type'] === 'Product') {
                   products.push(p as JsonLdProduct);
                 }
               }
             }
           } catch {
-            // Ignore parse errors for this block
+            // Ignore individual parse errors
+          }
+        }
+        continue;
+      }
+
+      // Handle parsed result
+      if (parsed && typeof parsed === 'object') {
+        if ('@type' in parsed && parsed['@type'] === 'Product') {
+          products.push(parsed as JsonLdProduct);
+        } else if (Array.isArray(parsed)) {
+          for (const p of parsed) {
+            if (p && typeof p === 'object' && '@type' in p && p['@type'] === 'Product') {
+              products.push(p as JsonLdProduct);
+            }
+          }
+        } else if ('@graph' in parsed && Array.isArray(parsed['@graph'])) {
+          // Handle @graph container (common in schema.org)
+          for (const p of parsed['@graph']) {
+            if (p && typeof p === 'object' && '@type' in p && p['@type'] === 'Product') {
+              products.push(p as JsonLdProduct);
+            }
           }
         }
       }
@@ -159,6 +178,9 @@ function parseJsonLdProduct(jsonLd: JsonLdProduct, sourceUrl: string): RawProduc
     // Stock count
     const stockCount = offer.inventoryLevel?.value;
 
+    // URL - extract from mainEntityOfPage.@id (Tiendanube uses this) or @id
+    let productUrl = jsonLd.mainEntityOfPage?.['@id'] || jsonLd['@id'] || sourceUrl;
+
     // Image
     let imageUrl: string | undefined;
     if (jsonLd.image) {
@@ -166,7 +188,7 @@ function parseJsonLdProduct(jsonLd: JsonLdProduct, sourceUrl: string): RawProduc
     }
 
     // SKU
-    const sku = jsonLd.sku || jsonLd['@id']?.split('/').pop() || undefined;
+    const sku = jsonLd.sku || productUrl?.split('/').filter(Boolean).pop() || undefined;
 
     // Name - parse for size, concentration, gender
     const name = jsonLd.name || '';
@@ -179,7 +201,7 @@ function parseJsonLdProduct(jsonLd: JsonLdProduct, sourceUrl: string): RawProduc
     // Note: Would need to check for priceSpecification in offers for original price
 
     return {
-      url: jsonLd['@id'] || sourceUrl,
+      url: productUrl,
       name: cleanName,
       brand: brand || 'Unknown',
       price,
@@ -392,7 +414,36 @@ export class BaglioreScraper implements IStoreScraper {
 
   private async scrapeListingPage(url: string): Promise<RawProduct[]> {
     const html = await this.fetchPage(url);
+
+    // DEBUG: Save HTML for inspection (first page only)
+    if (url === 'https://bagliore.com.ar/productos') {
+      const fs = await import('fs');
+      fs.writeFileSync('debug-bagliore-productos.html', html);
+      console.log('[Bagliore] Saved debug HTML to debug-bagliore-productos.html');
+    }
+
     const jsonLdProducts = extractJsonLdProducts(html);
+
+    if (jsonLdProducts.length === 0) {
+      console.log(`[Bagliore] No JSON-LD products found on ${url}`);
+      // Try to find product links and scrape individual product pages
+      const productLinks = this.extractProductLinks(html, url);
+      if (productLinks.length > 0) {
+        console.log(`[Bagliore] Found ${productLinks.length} product links, scraping individually...`);
+        const products: RawProduct[] = [];
+        for (const link of productLinks.slice(0, 20)) { // Limit to 20 products
+          try {
+            const result = await this.scrapeProduct(link);
+            if (result.success && result.data.length > 0) {
+              products.push(...result.data);
+            }
+          } catch (e) {
+            console.log(`[Bagliore] Failed to scrape product ${link}: ${e instanceof Error ? e.message : e}`);
+          }
+        }
+        return products;
+      }
+    }
 
     const products: RawProduct[] = [];
     for (const jsonLd of jsonLdProducts) {
@@ -405,6 +456,28 @@ export class BaglioreScraper implements IStoreScraper {
     return products;
   }
 
+  /**
+   * Extract product URLs from listing page HTML
+   */
+  private extractProductLinks(html: string, baseUrl: string): string[] {
+    const links: string[] = [];
+    const linkRegex = /<a[^>]+href=["']([^"']+)["'][^>]*>/gi;
+    let match;
+
+    while ((match = linkRegex.exec(html)) !== null) {
+      const href = match[1];
+      // Filter for product URLs (Tiendanube typically uses /products/ or /product/)
+      if (href.includes('/products/') || href.includes('/product/') || href.match(/\/p\//)) {
+        const fullUrl = href.startsWith('http') ? href : new URL(href, baseUrl).href;
+        if (!links.includes(fullUrl)) {
+          links.push(fullUrl);
+        }
+      }
+    }
+
+    return links;
+  }
+
   private async scrapeAllPages(): Promise<RawProduct[]> {
     const allProducts: RawProduct[] = [];
     const visitedUrls = new Set<string>();
@@ -412,6 +485,7 @@ export class BaglioreScraper implements IStoreScraper {
     for (const baseUrl of this.config.listingUrls) {
       let page = 1;
       let hasMore = true;
+      let consecutiveEmptyPages = 0;
 
       while (hasMore && (this.config.maxPages === 0 || page <= this.config.maxPages)) {
         const url = page === 1 ? baseUrl : `${baseUrl}?page=${page}`;
@@ -424,11 +498,17 @@ export class BaglioreScraper implements IStoreScraper {
           const products = await this.scrapeListingPage(url);
 
           if (products.length === 0) {
-            hasMore = false;
-            break;
+            consecutiveEmptyPages++;
+            if (consecutiveEmptyPages >= 2) {
+              console.log(`[Bagliore] No products on ${consecutiveEmptyPages} consecutive pages, stopping pagination for ${baseUrl}`);
+              hasMore = false;
+              break;
+            }
+          } else {
+            consecutiveEmptyPages = 0;
+            console.log(`[Bagliore] Found ${products.length} products on page ${page}`);
+            allProducts.push(...products);
           }
-
-          allProducts.push(...products);
           page++;
 
           // Rate limiting
@@ -436,6 +516,13 @@ export class BaglioreScraper implements IStoreScraper {
             await new Promise(resolve => setTimeout(resolve, this.config.rateLimitMs));
           }
         } catch (error) {
+          const errMsg = error instanceof Error ? error.message : 'Unknown error';
+          // Don't stop on 404 - just skip this URL and try next
+          if (errMsg.includes('404')) {
+            console.log(`[Bagliore] Page not found (404): ${url} - trying next URL`);
+            hasMore = false; // Stop pagination for this base URL, try next listingUrl
+            break;
+          }
           console.error(`[Bagliore] Error scraping ${url}:`, error);
           hasMore = false;
         }
