@@ -164,8 +164,11 @@ interface LiveSearchResponse {
   results: LiveSearchResult[];
   totalFound: number;
   durationMs: number;
-  storeId: string;
-  errors?: string[];
+  storeId?: string; // legacy single store
+  storesQueried?: string[];
+  storesSucceeded?: string[];
+  storesFailed?: string[];
+  errors?: string[] | Record<string, string>; // supports both array (legacy) and object (new)
 }
 
 async function handleSearch(query: string): Promise<void> {
@@ -186,7 +189,7 @@ async function handleSearch(query: string): Promise<void> {
     const data: LiveSearchResponse = await response.json();
 
     if (!data.success || data.results.length === 0) {
-      showEmptyState(query, data.errors?.join(', ') || 'No se encontraron resultados');
+      showEmptyState(query, getErrorMessage(data.errors) || 'No se encontraron resultados');
       return;
     }
 
@@ -224,11 +227,18 @@ function showWelcomeState(): void {
         <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
       </svg>
       <h2>Buscador de Perfumes en Tiempo Real</h2>
-      <p>Escribe el nombre de un perfume para buscarlo en Bagliore</p>
+      <p>Escribe el nombre de un perfume para buscarlo en Bagliore, Parfumerie y Juleriaque</p>
       <p class="empty-state__hint">Ejemplos: "Hawas Ice", "Sauvage", "Bleu de Chanel", "1 Million"</p>
     </div>
   `;
   updateResultsCount(0);
+}
+
+// Helper to extract error message from API response (handles both array and object formats)
+function getErrorMessage(errors?: string[] | Record<string, string>): string {
+  if (!errors) return '';
+  if (Array.isArray(errors)) return errors.join(', ');
+  return Object.values(errors).join(', ');
 }
 
 function showEmptyState(query: string, message: string): void {
@@ -252,7 +262,7 @@ function showErrorState(query: string, message: string): void {
         <circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>
       </svg>
       <h3>Error en búsqueda en vivo</h3>
-      <p>No se pudo conectar con Bagliore para "<strong>${escapeHtml(query)}</strong>"</p>
+      <p>No se pudo conectar con las tiendas para "<strong>${escapeHtml(query)}</strong>"</p>
       <p class="empty-state__hint">${escapeHtml(message)}</p>
     </div>
   `;
