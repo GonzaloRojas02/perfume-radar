@@ -487,6 +487,9 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
       productUrl = new URL(productUrl, baseUrl).href;
     }
 
+    // Build full name from product + item for ml extraction
+    const fullNameForParsing = `${product.productName || ''} ${item.nameComplete || ''} ${item.name || ''}`.trim();
+
     products.push({
       name: product.productName || item.nameComplete || '',
       brand: product.brand || undefined,
@@ -496,7 +499,9 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
       availability,
       imageUrl,
       productUrl,
-    });
+      // Store full name for size extraction in parseProductName
+      _fullNameForParsing: fullNameForParsing,
+    } as any);
   }
 
   return products;
@@ -751,7 +756,9 @@ async function searchStore(
         prod.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (prod.brand && prod.brand.toLowerCase().includes(searchQuery.toLowerCase()))
       ) {
-        const { sizeMl, concentration, gender, cleanName } = parseProductName(prod.name);
+        // Use _fullNameForParsing for VTEX (contains item.nameComplete with size info)
+        const nameForParsing = (prod as any)._fullNameForParsing || prod.name;
+        const { sizeMl, concentration, gender, cleanName } = parseProductName(nameForParsing);
 
         results.push({
           name: cleanName,

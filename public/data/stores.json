@@ -5,7 +5,29 @@
     {
       "id": "bagliore",
       "name": "Bagliore",
-      "baseUrl": "https://bagliore.com.ar",
+      "baseUrl": "https://www.bagliore.com.ar",
+      "trustLevel": "trusted",
+      "isActive": true,
+      "country": "AR",
+      "currency": "ARS",
+      "createdAt": "2024-01-15T10:00:00Z",
+      "updatedAt": "2026-12-17T04:14:23.274Z"
+    },
+    {
+      "id": "parfumerie",
+      "name": "Parfumerie",
+      "baseUrl": "https://www.parfumerie.com.ar",
+      "trustLevel": "trusted",
+      "isActive": true,
+      "country": "AR",
+      "currency": "ARS",
+      "createdAt": "2024-01-15T10:00:00Z",
+      "updatedAt": "2026-12-17T04:14:23.274Z"
+    },
+    {
+      "id": "juleriaque",
+      "name": "Juleriaque",
+      "baseUrl": "https://www.juleriaque.com.ar",
       "trustLevel": "trusted",
       "isActive": true,
       "country": "AR",

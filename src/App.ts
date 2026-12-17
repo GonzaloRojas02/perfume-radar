@@ -439,6 +439,33 @@ function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices
   const availability = availabilityMap[result.availability] || 'in_stock';
   const id = result.productUrl.split('/').filter(Boolean).pop() || `live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
+  const priceEntry = {
+    id: `live-${id}-${result.storeId}`,
+    perfumeId: id,
+    storeId: result.storeId,
+    price: result.price,
+    currency: result.currency as Currency,
+    productUrl: result.productUrl,
+    availability,
+    isPromotion: result.isPromotion,
+    originalPrice: result.originalPrice,
+    recordedAt: result.searchedAt,
+    pricePerMl: result.sizeMl > 0 ? result.price / result.sizeMl : undefined,
+  };
+
+  // Compute bestPrice (same store since single price per live result)
+  const bestPrice = priceEntry;
+
+  // Compute stats
+  const stats = {
+    minPrice: result.price,
+    maxPrice: result.price,
+    avgPrice: result.price,
+    storeCount: availability === 'in_stock' || availability === 'limited' ? 1 : 0,
+    trustedStoreCount: 0, // will be updated by user prefs
+    currency: result.currency as Currency,
+  };
+
   return {
     id,
     name: result.name,
@@ -447,19 +474,9 @@ function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices
     sizeMl: result.sizeMl,
     gender: result.gender as Gender,
     imageUrl: result.imageUrl,
-    prices: [{
-      id: `live-${id}-${result.storeId}`,
-      perfumeId: id,
-      storeId: result.storeId,
-      price: result.price,
-      currency: result.currency as Currency,
-      productUrl: result.productUrl,
-      availability,
-      isPromotion: result.isPromotion,
-      originalPrice: result.originalPrice,
-      recordedAt: result.searchedAt,
-      pricePerMl: result.sizeMl > 0 ? result.price / result.sizeMl : undefined,
-    }],
+    prices: [priceEntry],
+    bestPrice,
+    stats,
     createdAt: result.searchedAt,
     updatedAt: result.searchedAt,
   };

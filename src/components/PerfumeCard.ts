@@ -79,7 +79,7 @@ export function createPerfumeCard(
           <h2 class="perfume-card__name">${escapeHtml(perfume.name)}</h2>
         </div>
         <div class="perfume-card__meta">
-          <span class="perfume-card__size">${perfume.sizeMl} ml</span>
+          ${perfume.sizeMl > 0 ? `<span class="perfume-card__size">${perfume.sizeMl} ml</span>` : ''}
           <span class="perfume-card__gender">${getGenderLabel(perfume.gender)}</span>
         </div>
       </header>

@@ -58,7 +58,7 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
             Buscar en vivo
           </button>
         </div>
-        <p class="filter-hint">La búsqueda consulta Bagliore en tiempo real</p>
+        <p class="filter-hint">La búsqueda consulta múltiples tiendas en tiempo real</p>
       </section>
 
       <!-- Sort -->
