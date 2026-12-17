@@ -487,11 +487,14 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
       productUrl = new URL(productUrl, baseUrl).href;
     }
 
-    // Build full name from product + item for ml extraction
+    // Build full name from product + item for ml/concentration/gender extraction
     const fullNameForParsing = `${product.productName || ''} ${item.nameComplete || ''} ${item.name || ''}`.trim();
 
+    // Display name: use productName (clean), fallback to nameComplete
+    const displayName = product.productName || item.nameComplete || '';
+
     products.push({
-      name: product.productName || item.nameComplete || '',
+      name: displayName,
       brand: product.brand || undefined,
       price,
       originalPrice,
@@ -499,7 +502,7 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
       availability,
       imageUrl,
       productUrl,
-      // Store full name for size extraction in parseProductName
+      // Store full name for size/concentration/gender extraction in parseProductName
       _fullNameForParsing: fullNameForParsing,
     } as any);
   }
@@ -756,12 +759,31 @@ async function searchStore(
         prod.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (prod.brand && prod.brand.toLowerCase().includes(searchQuery.toLowerCase()))
       ) {
-        // Use _fullNameForParsing for VTEX (contains item.nameComplete with size info)
+        // Use _fullNameForParsing for VTEX to extract size/concentration/gender
         const nameForParsing = (prod as any)._fullNameForParsing || prod.name;
-        const { sizeMl, concentration, gender, cleanName } = parseProductName(nameForParsing);
+        const { sizeMl, concentration, gender } = parseProductName(nameForParsing);
+
+        // Clean the display name (prod.name) using the extracted info
+        // to remove ml/concentration/gender from it without duplicating text
+        let displayName = prod.name;
+        if (sizeMl) {
+          displayName = displayName.replace(new RegExp(`\\b${sizeMl}\\s*ml\\b`, 'i'), '').trim();
+        }
+        if (concentration) {
+          displayName = displayName.replace(new RegExp(`\\b${concentration}\\b`, 'i'), '').trim();
+        }
+        if (gender) {
+          displayName = displayName.replace(new RegExp(`\\b${gender}\\b`, 'i'), '').trim();
+        }
+        // Clean up extra spaces and parentheses
+        displayName = displayName
+          .replace(/\s+/g, ' ')
+          .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
+          .replace(/\b(decant|muestra|sample|tester)\b/gi, '')
+          .trim();
 
         results.push({
-          name: cleanName,
+          name: displayName || prod.name, // fallback to original if cleaning removes everything
           brand: prod.brand || 'Unknown',
           price: prod.price,
           currency: prod.currency as Currency,
