@@ -16,19 +16,19 @@ import { sampleStores } from '../data/sample-data';
 /**
  * Format price with currency symbol
  */
-export function formatPrice(price: number, currency: Currency = 'EUR', locale = 'es-ES'): string {
+export function formatPrice(price: number, currency: Currency = 'ARS', locale = 'es-AR'): string {
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   }).format(price);
 }
 
 /**
  * Format price per ml
  */
-export function formatPricePerMl(pricePerMl: number, currency: Currency = 'EUR', locale = 'es-ES'): string {
+export function formatPricePerMl(pricePerMl: number, currency: Currency = 'ARS', locale = 'es-AR'): string {
   return `${formatPrice(pricePerMl, currency, locale)}/ml`;
 }
 

@@ -165,10 +165,10 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
           >
         </div>
         <div class="filter-price-presets" id="filter-price-presets">
-          <button type="button" class="btn btn--ghost btn--xs price-preset" data-max="50">&lt; 50€</button>
-          <button type="button" class="btn btn--ghost btn--xs price-preset" data-min="50" data-max="100">50-100€</button>
-          <button type="button" class="btn btn--ghost btn--xs price-preset" data-min="100" data-max="200">100-200€</button>
-          <button type="button" class="btn btn--ghost btn--xs price-preset" data-min="200">&gt; 200€</button>
+          <button type="button" class="btn btn--ghost btn--xs price-preset" data-max="80000">&lt; $80.000</button>
+          <button type="button" class="btn btn--ghost btn--xs price-preset" data-min="80000" data-max="150000">$80.000 - $150.000</button>
+          <button type="button" class="btn btn--ghost btn--xs price-preset" data-min="150000" data-max="250000">$150.000 - $250.000</button>
+          <button type="button" class="btn btn--ghost btn--xs price-preset" data-min="250000">&gt; $250.000</button>
         </div>
       </section>
 

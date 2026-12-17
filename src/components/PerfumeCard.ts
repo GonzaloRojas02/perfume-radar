@@ -67,7 +67,7 @@ export function createPerfumeCard(
   card.innerHTML = `
     <div class="perfume-card__image">
       ${perfume.imageUrl
-        ? `<img src="${perfume.imageUrl}" alt="${perfume.brand} ${perfume.name}" loading="lazy">`
+        ? `<img src="${perfume.imageUrl}" alt="${perfume.brand} ${perfume.name}" loading="lazy" onerror="this.onerror=null; this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect fill=%22%23e0e0e0%22 width=%22100%22 height=%22100%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 font-family=%22system-ui%22 font-size=%2224%22 fill=%22%23999%22%3E${perfume.brand.charAt(0)}${perfume.name.charAt(0)}%3C/text%3E%3C/svg%22;">`
         : `<div class="placeholder">${perfume.brand.charAt(0)}${perfume.name.charAt(0)}</div>`}
       <span class="perfume-card__concentration">${perfume.concentration}</span>
     </div>

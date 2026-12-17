@@ -291,9 +291,9 @@ ul, ol {
 
 .layout {
   display: grid;
-  grid-template-columns: 280px 1fr 280px;
+  grid-template-columns: 320px 1fr 320px;
   gap: 1.5rem;
-  max-width: 1400px;
+  max-width: 1500px;
   margin: 0 auto;
   align-items: start;
 }
@@ -1079,7 +1079,7 @@ ul, ol {
     position: fixed;
     top: 0;
     bottom: 0;
-    width: 300px;
+    width: 320px;
     max-width: 85vw;
     max-height: 100vh;
     z-index: 50;
