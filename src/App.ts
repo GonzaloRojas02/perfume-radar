@@ -150,16 +150,19 @@ function setupEventListeners(): void {
 interface LiveSearchResult {
   name: string;
   brand: string;
-  concentration: string;
-  sizeMl: number;
-  gender: string;
+  concentration?: string;
+  sizeMl?: number;
+  gender?: string;
   price: number;
   currency: string;
-  availability: 'in_stock' | 'out_of_stock' | 'limited' | 'pre_order' | 'discontinued';
+  availability?: 'in_stock' | 'out_of_stock' | 'limited' | 'pre_order' | 'discontinued';
   stockCount?: number;
   imageUrl?: string;
-  productUrl: string;
+  image?: string;
+  productUrl?: string;
   url?: string; // fallback field for APIs that return 'url' instead of 'productUrl'
+  ml?: number;
+  inStock?: boolean;
   storeId: string;
   storeName: string;
   isPromotion: boolean;
@@ -518,51 +521,80 @@ function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices
     unknown: 'in_stock',
   };
 
-  const availability = availabilityMap[result.availability] || 'in_stock';
+  // Resolve availability from explicit availability or from inStock boolean (Python backend)
+  const rawAvailability = result.availability || (typeof result.inStock === 'boolean'
+    ? (result.inStock ? 'in_stock' : 'out_of_stock')
+    : undefined);
+  const availability = availabilityMap[rawAvailability || 'in_stock'] || 'in_stock';
+
+  // Resolve size: sizeMl (Vercel API) or ml (Python backend)
+  const sizeMl = result.sizeMl || result.ml || 0;
+
+  // Resolve image: imageUrl (Vercel API) or image (Python backend)
+  const imageUrl = result.imageUrl || result.image || undefined;
+
   // Use productUrl with fallback to url for compatibility with different API responses
   const productUrl = result.productUrl || result.url || '';
   const id = productUrl.split('/').filter(Boolean).pop() || `live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  // concentration/gender defaults so they never render as "undefined"
+  const concentration = (result.concentration || 'EDP') as Concentration;
+  const gender = (result.gender || 'Unisex') as Gender;
+
+  const price = typeof result.price === 'number' ? result.price : 0;
+  const currency = (result.currency || 'ARS') as Currency;
+  const isPromotion = result.isPromotion ?? false;
+  const originalPrice = result.originalPrice;
+  const searchedAt = result.searchedAt || new Date().toISOString();
 
   const priceEntry = {
     id: `live-${id}-${result.storeId}`,
     perfumeId: id,
     storeId: result.storeId,
-    price: result.price,
-    currency: result.currency as Currency,
+    price: price,
+    currency: currency,
     productUrl: productUrl,
     availability,
-    isPromotion: result.isPromotion,
-    originalPrice: result.originalPrice,
-    recordedAt: result.searchedAt,
-    pricePerMl: result.sizeMl > 0 ? result.price / result.sizeMl : undefined,
+    isPromotion: isPromotion,
+    originalPrice: originalPrice,
+    recordedAt: searchedAt,
+    pricePerMl: sizeMl > 0 ? price / sizeMl : undefined,
   };
 
   // Compute bestPrice (same store since single price per live result)
   const bestPrice = priceEntry;
 
-  // Compute stats
+  // Compute stats, counting trusted stores with stock among price entries
+  const trustedStoreIds = userPrefs.trustedStoreIds;
+  let trustedStoreCount = 0;
+  for (const p of [priceEntry]) {
+    if (p && trustedStoreIds.includes(p.storeId)) {
+      trustedStoreCount++;
+    }
+  }
+
   const stats = {
-    minPrice: result.price,
-    maxPrice: result.price,
-    avgPrice: result.price,
+    minPrice: price,
+    maxPrice: price,
+    avgPrice: price,
     storeCount: availability === 'in_stock' || availability === 'limited' ? 1 : 0,
-    trustedStoreCount: 0, // will be updated by user prefs
-    currency: result.currency as Currency,
+    trustedStoreCount,
+    currency: currency,
   };
 
   return {
     id,
-    name: result.name,
-    brand: result.brand,
-    concentration: result.concentration as Concentration,
-    sizeMl: result.sizeMl,
-    gender: result.gender as Gender,
-    imageUrl: result.imageUrl,
+    name: result.name || '',
+    brand: result.brand || 'Unknown',
+    concentration: concentration,
+    sizeMl: sizeMl,
+    gender: gender,
+    imageUrl: imageUrl,
     prices: [priceEntry],
     bestPrice,
     stats,
-    createdAt: result.searchedAt,
-    updatedAt: result.searchedAt,
+    createdAt: searchedAt,
+    updatedAt: searchedAt,
   };
 }
 

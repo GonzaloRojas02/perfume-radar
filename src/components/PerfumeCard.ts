@@ -64,12 +64,19 @@ export function createPerfumeCard(
   const bestPrice = perfume.bestPrice;
   const stats = perfume.stats;
 
+  // Clean fallbacks so optional fields never render as "undefined"
+  const concentration = (typeof perfume.concentration === 'string' && perfume.concentration.trim() !== '') ? perfume.concentration : null;
+  const genderLabel = (typeof perfume.gender === 'string' && perfume.gender.trim() !== '') ? getGenderLabel(perfume.gender) : null;
+  const sizeMlValue = (typeof perfume.sizeMl === 'number' && perfume.sizeMl > 0) ? `${perfume.sizeMl} ml` : null;
+  // Simple SVG data URI used as image load failure fallback
+  const fallbackImage = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23e0e0e0'/%3E%3C/svg%3E";
+
   card.innerHTML = `
     <div class="perfume-card__image">
       ${perfume.imageUrl
-        ? `<img src="${perfume.imageUrl}" alt="${perfume.brand} ${perfume.name}" loading="lazy" onerror="this.onerror=null; this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect fill=%22%23e0e0e0%22 width=%22100%22 height=%22100%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 font-family=%22system-ui%22 font-size=%2224%22 fill=%22%23999%22%3E${perfume.brand.charAt(0)}${perfume.name.charAt(0)}%3C/text%3E%3C/svg%22;">`
-        : `<div class="placeholder">${perfume.brand.charAt(0)}${perfume.name.charAt(0)}</div>`}
-      <span class="perfume-card__concentration">${perfume.concentration}</span>
+        ? `<img src="${perfume.imageUrl}" alt="${escapeHtml(perfume.brand)} ${escapeHtml(perfume.name)}" loading="lazy" onerror="this.onerror=null; this.src='${fallbackImage}';">`
+        : `<div class="placeholder">${perfume.brand ? escapeHtml(perfume.brand.charAt(0)) : '?'}${perfume.name ? escapeHtml(perfume.name.charAt(0)) : '?'}</div>`}
+      ${concentration ? `<span class="perfume-card__concentration">${escapeHtml(concentration)}</span>` : ''}
     </div>
 
     <div class="perfume-card__content">
@@ -79,8 +86,8 @@ export function createPerfumeCard(
           <h2 class="perfume-card__name">${escapeHtml(perfume.name)}</h2>
         </div>
         <div class="perfume-card__meta">
-          ${perfume.sizeMl > 0 ? `<span class="perfume-card__size">${perfume.sizeMl} ml</span>` : ''}
-          <span class="perfume-card__gender">${getGenderLabel(perfume.gender)}</span>
+          ${sizeMlValue ? `<span class="perfume-card__size">${sizeMlValue}</span>` : ''}
+          ${genderLabel ? `<span class="perfume-card__gender">${escapeHtml(genderLabel)}</span>` : ''}
         </div>
       </header>
 
