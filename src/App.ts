@@ -29,6 +29,10 @@ let currentFilters: { sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | '
   sortOrder: 'asc'
 };
 
+// Store last search results for re-sorting without re-fetching
+let lastSearchResults: PerfumeWithPrices[] = [];
+let lastSearchQuery = '';
+
 // Race condition protection: incremental request ID + AbortController
 let searchRequestId = 0;
 let currentAbortController: AbortController | null = null;
@@ -321,6 +325,10 @@ async function handleSearch(query: string): Promise<void> {
       return;
     }
 
+    // Store results for re-sorting without re-fetching
+    lastSearchResults = sorted;
+    lastSearchQuery = query;
+
     // Render with live search banner
     renderLiveResults(sorted, query, uniqueResults.length);
 
@@ -561,15 +569,20 @@ async function fetchRougeSearch(query: string): Promise<LiveSearchResponse | nul
 
 function handleSortChange(sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt', sortOrder: 'asc' | 'desc'): void {
   currentFilters = { sortBy, sortOrder };
-  // Re-render current results if we have any
-  // (We don't store the last search results, so just trigger a new search if there's a query)
-  const searchInput = filterPanelContainer.querySelector('#filter-query') as HTMLInputElement;
-  if (searchInput?.value?.trim()) {
-    handleSearch(searchInput.value.trim());
+
+  // Re-render current results with new sort order (no re-fetch needed)
+  if (lastSearchResults.length > 0) {
+    const sorted = sortPerfumes(lastSearchResults, sortBy, sortOrder);
+    renderLiveResults(sorted, lastSearchQuery, sorted.length);
+  } else if (globalSearchInput?.value?.trim()) {
+    // Fallback: if no stored results but there's a query in the header, do a search
+    handleSearch(globalSearchInput.value.trim());
   }
 }
 
 function showWelcomeState(): void {
+  lastSearchResults = [];
+  lastSearchQuery = '';
   perfumeGrid.innerHTML = `
     <div class="empty-state welcome-state">
       <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -591,6 +604,8 @@ function getErrorMessage(errors?: string[] | Record<string, string>): string {
 }
 
 function showEmptyState(query: string, message: string): void {
+  lastSearchResults = [];
+  lastSearchQuery = '';
   perfumeGrid.innerHTML = `
     <div class="empty-state">
       <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -605,6 +620,8 @@ function showEmptyState(query: string, message: string): void {
 }
 
 function showErrorState(query: string, message: string): void {
+  lastSearchResults = [];
+  lastSearchQuery = '';
   perfumeGrid.innerHTML = `
     <div class="empty-state">
       <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
