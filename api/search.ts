@@ -173,10 +173,10 @@ const STORE_CONFIGS: StoreConfig[] = [
   {
     id: 'rouge',
     name: 'Rouge',
-    baseUrl: 'https://www.rouge.com.ar',
+    baseUrl: 'https://www.perfumeriasrouge.com',
     platform: 'vtex',
-    // Use VTEX public catalog API (same as Juleriaque) - simpler and more reliable than GraphQL
-    searchUrl: 'https://www.rouge.com.ar/api/catalog_system/pub/products/search?ft={query}',
+    // Use VTEX public catalog API (correct domain: perfumeriasrouge.com, not rouge.com.ar)
+    searchUrl: 'https://www.perfumeriasrouge.com/api/catalog_system/pub/products/search?ft={query}',
     timeoutMs: 8000,
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36',
@@ -185,7 +185,7 @@ const STORE_CONFIGS: StoreConfig[] = [
       'Accept-Encoding': 'gzip, deflate, br, zstd',
       'Cache-Control': 'no-cache',
       'Pragma': 'no-cache',
-      'Referer': 'https://www.rouge.com.ar/',
+      'Referer': 'https://www.perfumeriasrouge.com/',
       'Sec-CH-UA': '"Not)A;Brand";v="99", "Google Chrome";v="127", "Chromium";v="127"',
       'Sec-CH-UA-Mobile': '?0',
       'Sec-CH-UA-Platform': '"Windows"',
