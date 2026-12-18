@@ -15,8 +15,8 @@ import { createStoreManager } from './components/StoreManager';
 
 /** Python backend URL for Parfumerie search (configured via VITE_PYTHON_API_URL env var) */
 const PYTHON_API_URL = import.meta.env.VITE_PYTHON_API_URL || 'https://perfume-radar-api-xe9k.onrender.com';
-/** Timeout for Python backend requests */
-const PYTHON_API_TIMEOUT_MS = 8000;
+/** Timeout for Python backend requests (increased to 15s to accommodate Parfumerie scraping latency on Render) */
+const PYTHON_API_TIMEOUT_MS = 15000;
 
 // ============================================
 // STATE
