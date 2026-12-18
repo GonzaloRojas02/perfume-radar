@@ -82,12 +82,16 @@ export function createStoreManager(options: StoreManagerOptions): HTMLElement & 
     const isPreferred = prefs.preferredStoreIds.includes(store.id);
     const isVisible = prefs.visibleStoreIds?.includes(store.id) ?? true; // Default true for backwards compatibility
 
+    // Favicon URL with fallback to initial letter
+    const faviconUrl = `https://www.google.com/s2/favicons?sz=32&domain_url=${encodeURIComponent(store.baseUrl)}`;
+    const initial = store.name.charAt(0).toUpperCase();
+
     return `
       <li class="store-row ${isPreferred ? 'preferred' : ''} ${!isVisible ? 'hidden' : ''}" data-store-id="${store.id}">
         <div class="store-info">
-          <div class="store-avatar">
-            ${store.name.charAt(0)}
-          </div>
+          <img class="store-favicon" src="${faviconUrl}" alt="" width="28" height="28" loading="lazy"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+          <span class="store-avatar-fallback" style="display:none;">${initial}</span>
           <div class="store-details">
             <span class="store-name">${escapeHtml(store.name)}</span>
             <span class="store-url">${escapeHtml(store.baseUrl.replace(/^https?:\/\//, ''))}</span>

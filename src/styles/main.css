@@ -669,17 +669,26 @@ ul, ol {
   min-width: 0;
 }
 
-.store-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
+.store-favicon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+  object-fit: cover;
+  background-color: var(--color-bg-muted);
+}
+
+.store-avatar-fallback {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
   background-color: var(--color-primary-light);
   color: var(--color-primary);
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   flex-shrink: 0;
 }
 
@@ -689,6 +698,7 @@ ul, ol {
   gap: 0.125rem;
   min-width: 0;
   overflow: hidden;
+  flex: 1;
 }
 
 .store-name {
