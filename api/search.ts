@@ -56,7 +56,9 @@ function normalizeText(text: string): string {
   return text
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '') // Remove accents
+    .replace(/[-_\/.,;:|+]/g, ' ') // Normalize separators to spaces
+    .replace(/\s+/g, ' ') // Collapse multiple spaces
     .trim();
 }
 
@@ -114,6 +116,12 @@ function isPerfumeOnlyApi(result: LiveSearchResult): boolean {
     'nail polish',
     'nail lacquer',
     'esmalte de uñas',
+    'labios',
+    'lips',
+    'maquillaje',
+    'makeup',
+    'rouge coco',
+    'rouge allure',
 
     // Higiene / capilar / skincare / mists
     'shower gel',
@@ -140,6 +148,9 @@ function isPerfumeOnlyApi(result: LiveSearchResult): boolean {
     'wipes',
     'body mist',
     'hair mist',
+    'hair body mist',
+    'mist',
+    'bruma',
     'bruma corporal',
     'bruma capilar',
     'body spray',
@@ -153,6 +164,9 @@ function isPerfumeOnlyApi(result: LiveSearchResult): boolean {
     'after shave gel',
     'aftershave gel',
     'gel after shave',
+    'skincare',
+    'tratamiento',
+    'balm',
   ];
 
   // Check for excluded keywords in name/brand
@@ -168,7 +182,7 @@ function isPerfumeOnlyApi(result: LiveSearchResult): boolean {
       }
 
       // Refill/repuesto and body/hair mist are ALWAYS excluded, even in sets
-      if (/\b(refill|repuesto|body mist|hair mist|bruma corporal|bruma capilar|body spray|hair spray)\b/i.test(fullName)) {
+      if (/\b(refill|repuesto|body mist|hair mist|hair body mist|mist|bruma|bruma corporal|bruma capilar|body spray|hair spray)\b/i.test(fullName)) {
         return false;
       }
 
@@ -182,10 +196,34 @@ function isPerfumeOnlyApi(result: LiveSearchResult): boolean {
       const hasFragranceKeyword = /\b(edp|edt|eau de parfum|eau de toilette|parfum|cologne|extrait|aftershave)\b/i.test(productUrl);
       const isSet = /\b(set|coffret|kit|coleccion|colección|edicion|edición|limited|special|gift|regalo|discovery)\b/i.test(productUrl);
       if (hasFragranceKeyword && isSet) continue;
-      if (/\b(refill|repuesto|body mist|hair mist|bruma corporal|bruma capilar|body spray|hair spray)\b/i.test(productUrl)) {
+      if (/\b(refill|repuesto|body mist|hair mist|hair body mist|mist|bruma|bruma corporal|bruma capilar|body spray|hair spray)\b/i.test(productUrl)) {
         return false;
       }
       return false;
+    }
+  }
+
+  // Check productUrl for category paths that indicate non-fragrance categories
+  // VTEX URLs often contain category paths like /maquillaje/, /labios/, /tratamiento/, /cabello/, /corporal/
+  const nonFragranceUrlCategories = [
+    '/maquillaje/', '/makeup/', '/labios/', '/lips/',
+    '/tratamiento/', '/skincare/', '/cuidado-facial/', '/facial-care/',
+    '/cabello/', '/hair/', '/capilar/',
+    '/corporal/', '/body/', '/cuerpo/',
+    '/higiene/', '/hygiene/', '/bano/', '/bath/',
+    '/mist/', '/bruma/', '/spray/',
+    '/desodorante/', '/deodorant/',
+    '/protector-solar/', '/sunscreen/',
+    '/esmalte/', '/nail/',
+  ];
+  for (const cat of nonFragranceUrlCategories) {
+    if (productUrl.includes(cat)) {
+      // Allow if it's a fragrance set in that category (unlikely but safe)
+      const hasFragranceKeyword = /\b(edp|edt|eau de parfum|eau de toilette|parfum|cologne|extrait|aftershave)\b/i.test(productUrl);
+      const isSet = /\b(set|coffret|kit|coleccion|colección|edicion|edición|limited|special|gift|regalo|discovery)\b/i.test(productUrl);
+      if (!(hasFragranceKeyword && isSet)) {
+        return false;
+      }
     }
   }
 

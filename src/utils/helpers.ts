@@ -9,18 +9,23 @@ import type {
   Store,
   Currency,
   UserPreferences,
+  Concentration,
 } from '../types';
 
 import { sampleStores } from '../data/sample-data';
 
 /**
  * Normalize string for comparison: lowercase, remove accents, trim
+ * Also normalizes separators (-, _, /, punctuation) to spaces
+ * so that compound words like "HAIR-BODY-MIST" become "hair body mist"
  */
 function normalizeText(text: string): string {
   return text
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '') // Remove accents
+    .replace(/[-_\/.,;:|+]/g, ' ') // Normalize separators to spaces
+    .replace(/\s+/g, ' ') // Collapse multiple spaces
     .trim();
 }
 
@@ -78,6 +83,12 @@ export function isPerfumeOnly(perfume: PerfumeWithPrices): boolean {
     'nail polish',
     'nail lacquer',
     'esmalte de uñas',
+    'labios',
+    'lips',
+    'maquillaje',
+    'makeup',
+    'rouge coco',
+    'rouge allure',
 
     // Higiene / capilar / skincare / mists
     'shower gel',
@@ -104,6 +115,9 @@ export function isPerfumeOnly(perfume: PerfumeWithPrices): boolean {
     'wipes',
     'body mist',
     'hair mist',
+    'hair body mist',
+    'mist',
+    'bruma',
     'bruma corporal',
     'bruma capilar',
     'body spray',
@@ -117,6 +131,9 @@ export function isPerfumeOnly(perfume: PerfumeWithPrices): boolean {
     'after shave gel',
     'aftershave gel',
     'gel after shave',
+    'skincare',
+    'tratamiento',
+    'balm',
   ];
 
   // Check for excluded keywords
@@ -132,7 +149,7 @@ export function isPerfumeOnly(perfume: PerfumeWithPrices): boolean {
       }
 
       // Refill/repuesto and body/hair mist are ALWAYS excluded, even in sets
-      if (/\b(refill|repuesto|body mist|hair mist|bruma corporal|bruma capilar|body spray|hair spray)\b/i.test(fullName)) {
+      if (/\b(refill|repuesto|body mist|hair mist|hair body mist|mist|bruma|bruma corporal|bruma capilar|body spray|hair spray)\b/i.test(fullName)) {
         return false;
       }
 
@@ -382,7 +399,7 @@ export function filterPerfumes(
     if (filters.brand && perfume.brand !== filters.brand) return false;
 
     // Concentration filter
-    if (filters.concentration?.length && !filters.concentration.includes(perfume.concentration)) return false;
+    if (filters.concentration?.length && perfume.concentration && !filters.concentration.includes(perfume.concentration)) return false;
 
     // Size range filter
     if (filters.sizeRange) {
@@ -390,7 +407,7 @@ export function filterPerfumes(
     }
 
     // Gender filter
-    if (filters.gender?.length && !filters.gender.includes(perfume.gender)) return false;
+    if (filters.gender?.length && perfume.gender && !filters.gender.includes(perfume.gender)) return false;
 
     // Trusted stores only
     if (filters.trustedOnly ?? userPrefs.defaultFilters.trustedOnly) {
@@ -478,7 +495,10 @@ export function getUniqueBrands(perfumes: PerfumeWithPrices[]): string[] {
  * Get unique concentrations from perfumes
  */
 export function getUniqueConcentrations(perfumes: PerfumeWithPrices[]): string[] {
-  return [...new Set(perfumes.map(p => p.concentration))].sort();
+  const concentrations = perfumes
+    .map(p => p.concentration)
+    .filter((c): c is Concentration => typeof c === 'string' && c.length > 0);
+  return [...new Set(concentrations)].sort();
 }
 
 /**

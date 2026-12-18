@@ -852,9 +852,14 @@ function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices
   const productUrl = result.productUrl || result.url || '';
   const id = productUrl.split('/').filter(Boolean).pop() || `live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-  // concentration/gender defaults so they never render as "undefined"
-  const concentration = (result.concentration || 'EDP') as Concentration;
-  const gender = (result.gender || 'Unisex') as Gender;
+  // concentration/gender: allow null/undefined so PerfumeCard doesn't show fake badges
+  // Only set if explicitly provided by the API/parser
+  const concentration = (result.concentration && result.concentration.trim() !== '')
+    ? (result.concentration as Concentration)
+    : undefined;
+  const gender = (result.gender && result.gender.trim() !== '')
+    ? (result.gender as Gender)
+    : undefined;
 
   const price = typeof result.price === 'number' ? result.price : 0;
   const currency = (result.currency || 'ARS') as Currency;

@@ -77,12 +77,12 @@ export interface Perfume {
   brand: string;
   /** Perfume name */
   name: string;
-  /** Concentration type */
-  concentration: Concentration;
+  /** Concentration type (optional - not all sources provide it) */
+  concentration?: Concentration;
   /** Size in milliliters */
   sizeMl: number;
-  /** Gender classification */
-  gender: Gender;
+  /** Gender classification (optional - not all sources provide it) */
+  gender?: Gender;
   /** Fragrance family (optional) */
   family?: string;
   /** Main notes (optional) - top, heart, base */
