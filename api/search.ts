@@ -49,6 +49,150 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 // ============================================
+// PERFUME-ONLY FILTER (shared logic)
+// ============================================
+
+function normalizeText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+/**
+ * Strict perfume-only filter for API results.
+ * Excludes cosmetics, skincare, body/hair care, makeup, hygiene products.
+ * Only allows fragrances and legitimate sets/coffrets with a main fragrance.
+ */
+function isPerfumeOnlyApi(result: LiveSearchResult): boolean {
+  const name = normalizeText(result.name || '');
+  const brand = normalizeText(result.brand || '');
+  const fullName = `${brand} ${name}`;
+  const productUrl = normalizeText(result.productUrl || '');
+
+  // Keywords that indicate NON-perfume products (always exclude)
+  const excludeKeywords = [
+    // Cremas / corporal / repuestos
+    'hand cream',
+    'crema',
+    'body lotion',
+    'body cream',
+    'refill',
+    'repuesto',
+    'manteca corporal',
+    'exfoliante',
+    'body butter',
+    'body milk',
+    'body oil',
+    'body balm',
+    'hand balm',
+    'lip balm',
+    'balsamo',
+    'bálsamo',
+
+    // Maquillaje / labios
+    'lipstick',
+    'labial',
+    'pintalabios',
+    'gloss',
+    'lip gloss',
+    'mascara',
+    'rimel',
+    'rímel',
+    'base',
+    'foundation',
+    'concealer',
+    'corrector',
+    'rubor',
+    'blush',
+    'sombra',
+    'eyeshadow',
+    'delineador',
+    'eyeliner',
+    'esmalte',
+    'nail polish',
+    'nail lacquer',
+    'esmalte de uñas',
+
+    // Higiene / capilar / skincare / mists
+    'shower gel',
+    'gel de ducha',
+    'jabon',
+    'jabón',
+    'soap',
+    'shampoo',
+    'champu',
+    'champú',
+    'acondicionador',
+    'desodorante',
+    'antitranspirante',
+    'serum',
+    'sérum',
+    'protector solar',
+    'sunscreen',
+    'suncreen',
+    'contorno de ojos',
+    'micelar',
+    'tonico',
+    'tónico',
+    'toallitas',
+    'wipes',
+    'body mist',
+    'hair mist',
+    'bruma corporal',
+    'bruma capilar',
+    'body spray',
+    'hair spray',
+    'spray corporal',
+    'spray capilar',
+    'after shave balm',
+    'aftershave balm',
+    'balsamo after shave',
+    'bálsamo after shave',
+    'after shave gel',
+    'aftershave gel',
+    'gel after shave',
+  ];
+
+  // Check for excluded keywords in name/brand
+  for (const keyword of excludeKeywords) {
+    if (fullName.includes(keyword)) {
+      // Exception: allow sets/coffrets that contain a main fragrance
+      const hasFragranceKeyword = /\b(edp|edt|eau de parfum|eau de toilette|parfum|cologne|extrait|aftershave)\b/i.test(fullName);
+      const isSet = /\b(set|coffret|kit|coleccion|colección|edicion|edición|limited|special|gift|regalo|discovery)\b/i.test(fullName);
+
+      // If it's a set with a fragrance keyword, allow it
+      if (hasFragranceKeyword && isSet) {
+        continue;
+      }
+
+      // Refill/repuesto and body/hair mist are ALWAYS excluded, even in sets
+      if (/\b(refill|repuesto|body mist|hair mist|bruma corporal|bruma capilar|body spray|hair spray)\b/i.test(fullName)) {
+        return false;
+      }
+
+      return false;
+    }
+  }
+
+  // Also check productUrl for excluded keywords
+  for (const keyword of excludeKeywords) {
+    if (productUrl.includes(keyword)) {
+      const hasFragranceKeyword = /\b(edp|edt|eau de parfum|eau de toilette|parfum|cologne|extrait|aftershave)\b/i.test(productUrl);
+      const isSet = /\b(set|coffret|kit|coleccion|colección|edicion|edición|limited|special|gift|regalo|discovery)\b/i.test(productUrl);
+      if (hasFragranceKeyword && isSet) continue;
+      if (/\b(refill|repuesto|body mist|hair mist|bruma corporal|bruma capilar|body spray|hair spray)\b/i.test(productUrl)) {
+        return false;
+      }
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// ============================================
 // TYPES (self-contained, no external imports)
 // ============================================
 
@@ -814,7 +958,7 @@ async function searchStore(
           .replace(/\b(decant|muestra|sample|tester)\b/gi, '')
           .trim();
 
-        results.push({
+        const result: LiveSearchResult = {
           name: displayName || prod.name, // fallback to original if cleaning removes everything
           brand: prod.brand || 'Unknown',
           price: prod.price,
@@ -831,7 +975,12 @@ async function searchStore(
           searchedAt: new Date().toISOString(),
           storeId: store.id,
           storeName: store.name,
-        });
+        };
+
+        // Apply perfume-only filter (exclude cosmetics, skincare, body/hair care, etc.)
+        if (isPerfumeOnlyApi(result)) {
+          results.push(result);
+        }
       }
     }
 

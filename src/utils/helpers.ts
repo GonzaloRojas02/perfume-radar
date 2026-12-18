@@ -25,6 +25,125 @@ function normalizeText(text: string): string {
 }
 
 /**
+ * Strict perfume-only filter.
+ * Excludes cosmetics, skincare, body/hair care, makeup, hygiene products.
+ * Only allows fragrances (perfumes, colognes, EDPs, EDTs, Extraits, Aftershaves)
+ * and legitimate sets/coffrets that contain a main fragrance.
+ */
+export function isPerfumeOnly(perfume: PerfumeWithPrices): boolean {
+  const name = normalizeText(perfume.name);
+  const brand = normalizeText(perfume.brand);
+  const fullName = `${brand} ${name}`;
+
+  // Keywords that indicate NON-perfume products (always exclude)
+  const excludeKeywords = [
+    // Cremas / corporal / repuestos
+    'hand cream',
+    'crema',
+    'body lotion',
+    'body cream',
+    'refill',
+    'repuesto',
+    'manteca corporal',
+    'exfoliante',
+    'body butter',
+    'body milk',
+    'body oil',
+    'body balm',
+    'hand balm',
+    'lip balm',
+    'balsamo',
+    'bálsamo',
+
+    // Maquillaje / labios
+    'lipstick',
+    'labial',
+    'pintalabios',
+    'gloss',
+    'lip gloss',
+    'mascara',
+    'rimel',
+    'rímel',
+    'base',
+    'foundation',
+    'concealer',
+    'corrector',
+    'rubor',
+    'blush',
+    'sombra',
+    'eyeshadow',
+    'delineador',
+    'eyeliner',
+    'esmalte',
+    'nail polish',
+    'nail lacquer',
+    'esmalte de uñas',
+
+    // Higiene / capilar / skincare / mists
+    'shower gel',
+    'gel de ducha',
+    'jabon',
+    'jabón',
+    'soap',
+    'shampoo',
+    'champu',
+    'champú',
+    'acondicionador',
+    'desodorante',
+    'antitranspirante',
+    'serum',
+    'sérum',
+    'protector solar',
+    'sunscreen',
+    'suncreen',
+    'contorno de ojos',
+    'micelar',
+    'tonico',
+    'tónico',
+    'toallitas',
+    'wipes',
+    'body mist',
+    'hair mist',
+    'bruma corporal',
+    'bruma capilar',
+    'body spray',
+    'hair spray',
+    'spray corporal',
+    'spray capilar',
+    'after shave balm',
+    'aftershave balm',
+    'balsamo after shave',
+    'bálsamo after shave',
+    'after shave gel',
+    'aftershave gel',
+    'gel after shave',
+  ];
+
+  // Check for excluded keywords
+  for (const keyword of excludeKeywords) {
+    if (fullName.includes(keyword)) {
+      // Exception: allow sets/coffrets that contain a main fragrance
+      const hasFragranceKeyword = /\b(edp|edt|eau de parfum|eau de toilette|parfum|cologne|extrait|aftershave)\b/i.test(fullName);
+      const isSet = /\b(set|coffret|kit|coleccion|colección|edicion|edición|limited|special|gift|regalo|discovery)\b/i.test(fullName);
+
+      // If it's a set with a fragrance keyword, allow it
+      if (hasFragranceKeyword && isSet) {
+        continue; // Don't exclude, check next keyword
+      }
+
+      // Refill/repuesto and body/hair mist are ALWAYS excluded, even in sets
+      if (/\b(refill|repuesto|body mist|hair mist|bruma corporal|bruma capilar|body spray|hair spray)\b/i.test(fullName)) {
+        return false;
+      }
+
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
  * Detect if a product is a decant/sample/fraction
  * Checks name and URL for decant-related keywords
  * Also considers size threshold (≤10ml) when there's already a decant indicator

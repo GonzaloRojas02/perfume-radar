@@ -8,7 +8,7 @@ import { defaultUserPreferences } from './data/sample-data';
 import { createPerfumeCard } from './components/PerfumeCard';
 import { createFilterPanel } from './components/FilterPanel';
 import { createStoreManager } from './components/StoreManager';
-import { isDecantItem } from './utils/helpers';
+import { isDecantItem, isPerfumeOnly } from './utils/helpers';
 
 // ============================================
 // ENVIRONMENT CONFIGURATION
@@ -595,12 +595,16 @@ function handleDecantsToggle(exclude: boolean): void {
 }
 
 /**
- * Apply decants filter and render results
+ * Apply perfume-only filter, decants filter and render results
+ * isPerfumeOnly is always applied (no UI toggle) to exclude cosmetics, skincare, body/hair care, etc.
  */
 function applyFilterAndRender(results: PerfumeWithPrices[], query: string): void {
-  let filtered = results;
+  // Always apply perfume-only filter (exclude non-fragrance products)
+  let filtered = results.filter(perfume => isPerfumeOnly(perfume));
+
+  // Apply decants filter if enabled
   if (excludeDecants) {
-    filtered = results.filter(perfume => !isDecantItem(perfume));
+    filtered = filtered.filter(perfume => !isDecantItem(perfume));
   }
 
   // Apply current sort
