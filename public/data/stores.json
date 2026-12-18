@@ -45,6 +45,17 @@
       "currency": "ARS",
       "createdAt": "2024-01-15T10:00:00Z",
       "updatedAt": "2026-12-18T00:00:00Z"
+    },
+    {
+      "id": "oasis",
+      "name": "Oasis Esencias",
+      "baseUrl": "https://esenciasoasis.com",
+      "trustLevel": "trusted",
+      "isActive": true,
+      "country": "AR",
+      "currency": "ARS",
+      "createdAt": "2026-12-18T00:00:00Z",
+      "updatedAt": "2026-12-18T00:00:00Z"
     }
   ]
 }

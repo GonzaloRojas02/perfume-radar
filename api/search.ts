@@ -56,7 +56,7 @@ type Currency = 'ARS';
 type Availability = 'in_stock' | 'out_of_stock' | 'limited' | 'pre_order' | 'discontinued';
 type Gender = 'Men' | 'Women' | 'Unisex';
 type Concentration = 'Parfum' | 'EDP' | 'EDT' | 'EDC' | 'Aftershave' | 'Extrait';
-type StoreId = 'bagliore' | 'parfumerie' | 'juleriaque' | 'rouge' | 'pigmento' | 'oasis-esencias' | 'lumia-concept';
+type StoreId = 'bagliore' | 'parfumerie' | 'juleriaque' | 'rouge' | 'pigmento' | 'oasis-esencias' | 'lumia-concept' | 'oasis';
 
 interface LiveSearchResult {
   name: string;
@@ -209,10 +209,25 @@ const STORE_CONFIGS: StoreConfig[] = [
       'Pragma': 'no-cache',
     },
   },
+  {
+    id: 'oasis',
+    name: 'Oasis Esencias',
+    baseUrl: 'https://esenciasoasis.com',
+    platform: 'tiendanube',
+    searchUrl: 'https://esenciasoasis.com/search?q={query}',
+    timeoutMs: 5000,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    },
+  },
 ];
 
 // Active stores to query (add more as they're verified)
-const ACTIVE_STORES: StoreId[] = ['bagliore', 'parfumerie', 'juleriaque', 'rouge'];
+const ACTIVE_STORES: StoreId[] = ['bagliore', 'parfumerie', 'juleriaque', 'rouge', 'oasis'];
 
 // ============================================
 // JSON-LD EXTRACTION (shared logic for Tiendanube)
