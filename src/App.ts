@@ -208,9 +208,11 @@ async function handleSearch(query: string): Promise<void> {
       if (vercelData.value.errors) {
         errors.push(...Object.values(vercelData.value.errors));
       }
+      console.log(`[Search] Vercel: ${vercelData.value.results.length} resultados`);
     } else if (vercelData.status === 'rejected') {
       errors.push(`Vercel API: ${vercelData.reason?.message || 'Unknown error'}`);
       console.error('Vercel search failed:', vercelData.reason);
+      console.log('[Search] Vercel: error');
     }
 
     if (pythonData.status === 'fulfilled' && pythonData.value) {
@@ -218,16 +220,22 @@ async function handleSearch(query: string): Promise<void> {
       if (pythonData.value.errors) {
         errors.push(...Object.values(pythonData.value.errors));
       }
+      console.log(`[Search] Python (Parfumerie): ${pythonData.value.results.length} resultados`);
     } else if (pythonData.status === 'rejected') {
       errors.push(`Python API: ${pythonData.reason?.message || 'Unknown error'}`);
       console.error('Python search failed:', pythonData.reason);
+      console.log('[Search] Python (Parfumerie): error');
     }
+
+    console.log(`[Search] Total antes de dedup: ${allResults.length}`);
 
     // Deduplicate by productUrl (fallback to url if productUrl not present)
     const getProductUrl = (r: LiveSearchResult) => r.productUrl || r.url || '';
     const uniqueResults = allResults.filter((result, index, self) =>
       index === self.findIndex(r => getProductUrl(r) === getProductUrl(result))
     );
+
+    console.log(`[Search] Después de dedup: ${uniqueResults.length}`);
 
     if (uniqueResults.length === 0) {
       const errorMsg = errors.length > 0 ? errors.join('; ') : 'No se encontraron resultados';
@@ -240,13 +248,16 @@ async function handleSearch(query: string): Promise<void> {
     for (const result of uniqueResults) {
       try {
         livePerfumes.push(convertLiveResultToPerfume(result));
+        console.log(`[Search] Convertido OK: ${result.name}`);
       } catch (err) {
-        console.warn('Failed to convert live search result:', err, result);
+        console.warn(`[Search] Fallo la conversión para: ${result?.name || 'desconocido'}`, err);
       }
     }
+    console.log(`[Search] Convertidos exitosamente: ${livePerfumes.length}/${uniqueResults.length}`);
 
     // Apply current sort
     const sorted = sortPerfumes(livePerfumes, currentFilters.sortBy, currentFilters.sortOrder);
+    console.log(`[Search] Después de ordenar: ${sorted.length}`);
 
     // Render with live search banner
     renderLiveResults(sorted, query, uniqueResults.length);
