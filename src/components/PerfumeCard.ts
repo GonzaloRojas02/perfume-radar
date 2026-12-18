@@ -71,19 +71,22 @@ export function createPerfumeCard(
   // Simple SVG data URI used as image load failure fallback
   const fallbackImage = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23e0e0e0'/%3E%3C/svg%3E";
 
+  // Full name for tooltip (handles long Parfumerie SKUs/sets)
+  const fullName = `${perfume.brand} ${perfume.name}`.trim();
+
   card.innerHTML = `
     <div class="perfume-card__image">
       ${perfume.imageUrl
-        ? `<img src="${perfume.imageUrl}" alt="${escapeHtml(perfume.brand)} ${escapeHtml(perfume.name)}" loading="lazy" onerror="this.onerror=null; this.src='${fallbackImage}';">`
+        ? `<img src="${perfume.imageUrl}" alt="${escapeHtml(fullName)}" loading="lazy" onerror="this.onerror=null; this.src='${fallbackImage}';">`
         : `<div class="placeholder">${perfume.brand ? escapeHtml(perfume.brand.charAt(0)) : '?'}${perfume.name ? escapeHtml(perfume.name.charAt(0)) : '?'}</div>`}
       ${concentration ? `<span class="perfume-card__concentration">${escapeHtml(concentration)}</span>` : ''}
     </div>
 
     <div class="perfume-card__content">
       <header class="perfume-card__header">
-        <div>
+        <div class="perfume-card__identity">
           <h3 class="perfume-card__brand">${escapeHtml(perfume.brand)}</h3>
-          <h2 class="perfume-card__name">${escapeHtml(perfume.name)}</h2>
+          <h2 class="perfume-card__name line-clamp-2" title="${escapeHtml(fullName)}">${escapeHtml(perfume.name)}</h2>
         </div>
         <div class="perfume-card__meta">
           ${sizeMlValue ? `<span class="perfume-card__size">${sizeMlValue}</span>` : ''}
@@ -93,42 +96,26 @@ export function createPerfumeCard(
 
       ${perfume.family ? `<p class="perfume-card__family">${escapeHtml(perfume.family)}</p>` : ''}
 
-      <div class="perfume-card__best-price">
+      <!-- Compact price summary (no redundant stats) -->
+      <div class="perfume-card__summary">
         ${bestPrice ? `
           <div class="best-price">
-            <span class="best-price__label">Mejor precio:</span>
             <span class="best-price__value">${formatPrice(bestPrice.price, bestPrice.currency)}</span>
             ${bestPrice.pricePerMl ? `<span class="best-price__per-ml">${formatPricePerMl(bestPrice.pricePerMl, bestPrice.currency)}</span>` : ''}
-            <span class="best-price__store" data-store-id="${bestPrice.storeId}">
+            <span class="best-price__store" data-store-id="${bestPrice.storeId}" title="${getStoreById(bestPrice.storeId)?.name || bestPrice.storeId}">
               ${getStoreById(bestPrice.storeId)?.name || bestPrice.storeId}
             </span>
           </div>
-        ` : '<p class="no-price">Sin precios disponibles</p>'}
-      </div>
-
-      <div class="perfume-card__stats">
-        ${stats ? `
-          <span class="stat" title="Precio mínimo histórico">
-            <span class="stat__label">Min</span>
-            <span class="stat__value">${formatPrice(stats.minPrice, stats.currency)}</span>
-          </span>
-          <span class="stat" title="Precio máximo histórico">
-            <span class="stat__label">Max</span>
-            <span class="stat__value">${formatPrice(stats.maxPrice, stats.currency)}</span>
-          </span>
-          <span class="stat" title="Tiendas con stock">
-            <span class="stat__label">Tiendas</span>
-            <span class="stat__value">${stats.storeCount}</span>
-          </span>
-          <span class="stat" title="Tiendas de confianza con stock">
-            <span class="stat__label">Confianza</span>
-            <span class="stat__value">${stats.trustedStoreCount}</span>
+        ` : '<span class="no-price">Sin precios</span>'}
+        ${stats && stats.trustedStoreCount > 0 ? `
+          <span class="trust-count" title="Tiendas de confianza con stock">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            ${stats.trustedStoreCount}
           </span>
         ` : ''}
       </div>
 
       <div class="perfume-card__stores">
-        <h4>Precios por tienda</h4>
         <div class="store-price-list">
           ${sortedPrices.map(priceEntry => createStorePriceRow(priceEntry, userTrustedStoreIds, userPreferredStoreIds, onStoreTrustToggle, onStorePreferredToggle)).join('')}
         </div>
