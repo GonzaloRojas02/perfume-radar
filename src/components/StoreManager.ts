@@ -11,6 +11,7 @@ import {
   toggleStorePreferred,
   toggleStoreVisible,
   saveUserPreferences,
+  formatDisplayDomain,
 } from '../utils/helpers';
 
 interface StoreManagerOptions {
@@ -94,7 +95,7 @@ export function createStoreManager(options: StoreManagerOptions): HTMLElement & 
           <span class="store-avatar-fallback" style="display:none;">${initial}</span>
           <div class="store-details">
             <span class="store-name">${escapeHtml(store.name)}</span>
-            <span class="store-url">${escapeHtml(store.baseUrl.replace(/^https?:\/\//, ''))}</span>
+            <span class="store-url">${escapeHtml(formatDisplayDomain(store.baseUrl))}</span>
           </div>
         </div>
 

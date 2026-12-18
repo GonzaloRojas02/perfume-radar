@@ -580,6 +580,17 @@ export function formatRelativeTime(dateString: string, locale = 'es-ES'): string
 }
 
 /**
+ * Format domain for display: remove protocol, www., and trailing slashes
+ * e.g., "https://www.perfumeriasrouge.com/" -> "perfumeriasrouge.com"
+ */
+export function formatDisplayDomain(url: string): string {
+  return url
+    .replace(/^https?:\/\//, '') // Remove http:// or https://
+    .replace(/^www\./, '') // Remove www.
+    .replace(/\/+$/, ''); // Remove trailing slashes
+}
+
+/**
  * Load user preferences from localStorage, merging with defaults to ensure all fields exist
  */
 export function loadUserPreferences(defaultPrefs?: UserPreferences): UserPreferences | null {
