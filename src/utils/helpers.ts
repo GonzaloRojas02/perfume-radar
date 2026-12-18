@@ -580,12 +580,18 @@ export function formatRelativeTime(dateString: string, locale = 'es-ES'): string
 }
 
 /**
- * Load user preferences from localStorage
+ * Load user preferences from localStorage, merging with defaults to ensure all fields exist
  */
-export function loadUserPreferences(): UserPreferences | null {
+export function loadUserPreferences(defaultPrefs?: UserPreferences): UserPreferences | null {
   try {
     const stored = localStorage.getItem('perfume-tracker-prefs');
-    return stored ? JSON.parse(stored) : null;
+    if (!stored) return null;
+    const parsed = JSON.parse(stored);
+    // Merge with defaults to ensure new fields (like visibleStoreIds) are present
+    if (defaultPrefs) {
+      return { ...defaultPrefs, ...parsed };
+    }
+    return parsed;
   } catch {
     return null;
   }

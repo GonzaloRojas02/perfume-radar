@@ -8,7 +8,7 @@ import { defaultUserPreferences } from './data/sample-data';
 import { createPerfumeCard } from './components/PerfumeCard';
 import { createFilterPanel } from './components/FilterPanel';
 import { createStoreManager } from './components/StoreManager';
-import { isDecantItem, isPerfumeOnly } from './utils/helpers';
+import { isDecantItem, isPerfumeOnly, loadUserPreferences, saveUserPreferences } from './utils/helpers';
 
 // ============================================
 // ENVIRONMENT CONFIGURATION
@@ -24,7 +24,7 @@ const PYTHON_API_TIMEOUT_MS = 30000;
 // ============================================
 
 let stores: Store[] = [];
-let userPrefs: UserPreferences = loadUserPreferences() || defaultUserPreferences;
+let userPrefs: UserPreferences = loadUserPreferences(defaultUserPreferences) || defaultUserPreferences;
 let currentFilters: { sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt'; sortOrder: 'asc' | 'desc' } = {
   sortBy: 'price',
   sortOrder: 'asc'
@@ -616,17 +616,17 @@ function applyFilterAndRender(results: PerfumeWithPrices[], query: string): void
   }
 
   // Apply store visibility filter (hide prices from hidden stores)
+  // Fail-open: show store unless explicitly hidden (visibleStoreIds[storeId] !== false)
   const visibleStoreIds = userPrefs.visibleStoreIds ?? [];
-  if (visibleStoreIds.length > 0) {
-    filtered = filtered.map(perfume => ({
-      ...perfume,
-      prices: perfume.prices.filter(p => visibleStoreIds.includes(p.storeId))
-    })).filter(perfume => perfume.prices.length > 0);
-  }
+  const isStoreVisible = (storeId: string) => visibleStoreIds.length === 0 || visibleStoreIds.includes(storeId);
 
-  // Check if all stores are hidden (visibleStoreIds is empty)
-  const allStoresHidden = visibleStoreIds.length === 0;
-  if (allStoresHidden) {
+  filtered = filtered.map(perfume => ({
+    ...perfume,
+    prices: perfume.prices.filter(p => isStoreVisible(p.storeId))
+  })).filter(perfume => perfume.prices.length > 0);
+
+  // Check if all stores are hidden (no prices left after filtering)
+  if (filtered.length === 0 && results.length > 0) {
     showAllStoresHiddenState(query);
     return;
   }
@@ -869,22 +869,6 @@ function toggleStorePreferred(prefs: UserPreferences, storeId: string): UserPref
   };
 }
 
-function loadUserPreferences(): UserPreferences | null {
-  try {
-    const stored = localStorage.getItem('perfume-radar-prefs');
-    return stored ? JSON.parse(stored) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveUserPreferences(prefs: UserPreferences): void {
-  try {
-    localStorage.setItem('perfume-radar-prefs', JSON.stringify(prefs));
-  } catch {
-    // Ignore
-  }
-}
 
 function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices {
   const availabilityMap: Record<string, Availability> = {

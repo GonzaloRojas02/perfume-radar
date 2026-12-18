@@ -47,7 +47,7 @@ export function createStoreManager(options: StoreManagerOptions): HTMLElement & 
         <span class="legend-item"><span class="badge badge--trust trust-verified">${getTrustIcon('verified')}</span> Verificada</span>
         <span class="legend-item"><span class="badge badge--trust trust-unverified">${getTrustIcon('unverified')}</span> No verificada</span>
         <span class="legend-item"><span class="badge badge--preferred">★</span> Preferida</span>
-        <span class="legend-item"><span class="badge badge--visible">👁</span> Visible</span>
+        <span class="legend-item"><span class="btn-icon" style="width:18px;height:18px;padding:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span> Visible</span>
       </p>
     </div>
   `;
@@ -83,7 +83,6 @@ export function createStoreManager(options: StoreManagerOptions): HTMLElement & 
     const isTrusted = prefs.trustedStoreIds.includes(store.id);
     const isPreferred = prefs.preferredStoreIds.includes(store.id);
     const isVisible = prefs.visibleStoreIds?.includes(store.id) ?? true; // Default true for backwards compatibility
-    const trustColor = getTrustLevelColor(store.trustLevel);
 
     return `
       <li class="store-row ${isPreferred ? 'preferred' : ''} ${!isVisible ? 'hidden' : ''}" data-store-id="${store.id}">
@@ -97,22 +96,14 @@ export function createStoreManager(options: StoreManagerOptions): HTMLElement & 
           </div>
         </div>
 
-        <div class="store-badges">
-          <span class="badge badge--trust ${trustColor}" title="${getTrustLevelLabel(store.trustLevel)}">
-            ${getTrustIcon(store.trustLevel)}
-          </span>
-          ${isPreferred ? '<span class="badge badge--preferred" title="Tienda preferida">★</span>' : ''}
-          ${isVisible ? '<span class="badge badge--visible" title="Visible en resultados">👁</span>' : ''}
-        </div>
-
         <div class="store-actions">
-          <button class="btn-icon btn-trust ${isTrusted ? 'active' : ''}" title="${isTrusted ? 'Quitar de confianza' : 'Marcar como de confianza'}">
+          <button class="btn-icon btn-trust ${isTrusted ? 'active' : ''}" title="${isTrusted ? 'Quitar de confianza' : 'Marcar como de confianza'}" aria-label="${isTrusted ? 'Quitar de confianza' : 'Marcar como de confianza'}">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
           </button>
-          <button class="btn-icon btn-preferred ${isPreferred ? 'active' : ''}" title="${isPreferred ? 'Quitar como preferida' : 'Marcar como preferida'}">
+          <button class="btn-icon btn-preferred ${isPreferred ? 'active' : ''}" title="${isPreferred ? 'Quitar como preferida' : 'Marcar como preferida'}" aria-label="${isPreferred ? 'Quitar como preferida' : 'Marcar como preferida'}">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
           </button>
-          <button class="btn-icon btn-visible ${isVisible ? 'active' : ''}" title="${isVisible ? 'Ocultar en resultados' : 'Mostrar en resultados'}">
+          <button class="btn-icon btn-visible ${isVisible ? 'active' : ''}" title="${isVisible ? 'Ocultar en resultados' : 'Mostrar en resultados'}" aria-label="${isVisible ? 'Ocultar en resultados' : 'Mostrar en resultados'}">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               ${isVisible
                 ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'
@@ -136,27 +127,11 @@ export function createStoreManager(options: StoreManagerOptions): HTMLElement & 
     row.querySelector('.btn-preferred')?.classList.toggle('active', isPreferred);
     row.querySelector('.btn-visible')?.classList.toggle('active', isVisible);
 
-    // Update visibility badge
-    const badgeContainer = row.querySelector('.store-badges') as HTMLElement;
-    if (badgeContainer) {
-      let visibleBadge = badgeContainer.querySelector('.badge--visible') as HTMLElement | null;
-      if (isVisible && !visibleBadge) {
-        // Add visible badge
-        visibleBadge = document.createElement('span');
-        visibleBadge.className = 'badge badge--visible';
-        visibleBadge.title = 'Visible en resultados';
-        visibleBadge.textContent = '👁';
-        badgeContainer.appendChild(visibleBadge);
-      } else if (!isVisible && visibleBadge) {
-        // Remove visible badge
-        visibleBadge.remove();
-      }
-    }
-
     // Update visibility button icon
     const visibleBtn = row.querySelector('.btn-visible') as HTMLButtonElement;
     if (visibleBtn) {
       visibleBtn.title = isVisible ? 'Ocultar en resultados' : 'Mostrar en resultados';
+      visibleBtn.setAttribute('aria-label', isVisible ? 'Ocultar en resultados' : 'Mostrar en resultados');
       visibleBtn.innerHTML = isVisible
         ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>'
         : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
