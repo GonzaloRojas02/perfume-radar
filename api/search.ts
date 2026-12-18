@@ -175,9 +175,9 @@ const STORE_CONFIGS: StoreConfig[] = [
     name: 'Rouge',
     baseUrl: 'https://www.rouge.com.ar',
     platform: 'vtex',
-    // Use VTEX public catalog API with GraphQL v1 search
-    searchUrl: 'https://www.rouge.com.ar/_v/segment/graphql/v1?workspace=master&maxAge=short&appsEtag=remove&domain=store&locale=es-AR&__bindingId=7c8e7c46-14d8-4b21-a5b8-4d45f3e8e8b4&operationName=productSearchV3&variables={}&extensions={%22persistedQuery%22:{%22version%22:1,%22sha256Hash%22:%229b7e7c4614d84b21a5b84d45f3e8e8b4%22,%22sender%22:%22vtex.store-resources%400.x%22,%22provider%22:%22vtex.search-graphql%400.x%22}}',
-    timeoutMs: 6000,
+    // Use VTEX public catalog API (same as Juleriaque) - simpler and more reliable than GraphQL
+    searchUrl: 'https://www.rouge.com.ar/api/catalog_system/pub/products/search?ft={query}',
+    timeoutMs: 8000,
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36',
       'Accept': 'application/json, text/plain, */*',
@@ -709,8 +709,12 @@ async function searchStore(
     console.log(`[API Search] ${store.name} searching: ${searchUrl}`);
     const response = await fetchWithTimeout(searchUrl, store.timeoutMs, store.headers);
 
+    console.log(`[API Search] ${store.name} response status: ${response.status} ${response.statusText}`);
+
     if (!response.ok) {
-      errors.push(`HTTP ${response.status} for ${searchUrl}`);
+      const errorText = await response.text().catch(() => 'No response body');
+      console.error(`[API Search] ${store.name} HTTP error body:`, errorText);
+      errors.push(`HTTP ${response.status} for ${searchUrl}: ${errorText}`);
       return { results: [], error: errors.join('; ') };
     }
 
@@ -754,8 +758,12 @@ async function searchStore(
       const html = await response.text();
       parsedProducts = extractMagentoProducts(html, store.baseUrl);
     } else if (store.platform === 'vtex') {
-      // Juleriaque - use VTEX public catalog API (JSON response)
+      // Juleriaque & Rouge - use VTEX public catalog API (JSON response)
       const jsonData = await response.json() as VtexApiProduct[];
+      console.log(`[API Search] ${store.name} VTEX raw products: ${jsonData.length}`);
+      if (jsonData.length > 0) {
+        console.log(`[API Search] ${store.name} first product sample:`, JSON.stringify(jsonData[0]).slice(0, 500));
+      }
       parsedProducts = parseVtexApiProducts(jsonData, store.baseUrl);
     }
 
@@ -811,6 +819,8 @@ async function searchStore(
         });
       }
     }
+
+    console.log(`[API Search] ${store.name} parsed & filtered: ${results.length} results`);
 
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : 'Unknown error';

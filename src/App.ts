@@ -29,6 +29,10 @@ let currentFilters: { sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | '
   sortOrder: 'asc'
 };
 
+// Race condition protection: incremental request ID + AbortController
+let searchRequestId = 0;
+let currentAbortController: AbortController | null = null;
+
 // ============================================
 // DOM ELEMENTS
 // ============================================
@@ -190,15 +194,35 @@ async function handleSearch(query: string): Promise<void> {
     return;
   }
 
+  // Increment request ID for race condition protection
+  const thisRequestId = ++searchRequestId;
+
+  // Abort any in-flight requests from previous searches
+  if (currentAbortController) {
+    currentAbortController.abort();
+  }
+  currentAbortController = new AbortController();
+  const signal = currentAbortController.signal;
+
   try {
     showLoading(true);
 
-    // Search all sources in parallel (Vercel, Python/Parfumerie, Rouge VTEX)
-    const [vercelData, pythonData, rougeData] = await Promise.allSettled([
-      fetchVercelSearch(query),
-      fetchPythonSearch(query),
-      fetchRougeSearch(query),
+    // Search all sources in parallel (Vercel API already includes Rouge, Python/Parfumerie)
+    // Note: Rouge is now handled server-side via Vercel API to avoid CORS issues
+    const [vercelData, pythonData] = await Promise.allSettled([
+      fetchVercelSearch(query, signal),
+      fetchPythonSearch(query, signal),
     ]);
+
+    // Race condition check: ignore results if a newer search has started
+    if (thisRequestId !== searchRequestId) {
+      console.log(`[Search] Request ${thisRequestId} superseded by ${searchRequestId}, discarding results`);
+      return;
+    }
+    if (signal.aborted) {
+      console.log(`[Search] Request ${thisRequestId} aborted`);
+      return;
+    }
 
     // Merge results from all sources
     const allResults: LiveSearchResult[] = [];
@@ -211,9 +235,12 @@ async function handleSearch(query: string): Promise<void> {
       }
       console.log(`[Search] Vercel: ${vercelData.value.results.length} resultados`);
     } else if (vercelData.status === 'rejected') {
-      errors.push(`Vercel API: ${vercelData.reason?.message || 'Unknown error'}`);
-      console.error('Vercel search failed:', vercelData.reason);
-      console.log('[Search] Vercel: error');
+      // Ignore abort errors
+      if (vercelData.reason?.name !== 'AbortError') {
+        errors.push(`Vercel API: ${vercelData.reason?.message || 'Unknown error'}`);
+        console.error('Vercel search failed:', vercelData.reason);
+      }
+      console.log('[Search] Vercel: error or aborted');
     }
 
     if (pythonData.status === 'fulfilled' && pythonData.value) {
@@ -223,21 +250,12 @@ async function handleSearch(query: string): Promise<void> {
       }
       console.log(`[Search] Python (Parfumerie): ${pythonData.value.results.length} resultados`);
     } else if (pythonData.status === 'rejected') {
-      errors.push(`Python API: ${pythonData.reason?.message || 'Unknown error'}`);
-      console.error('Python search failed:', pythonData.reason);
-      console.log('[Search] Python (Parfumerie): error');
-    }
-
-    if (rougeData.status === 'fulfilled' && rougeData.value) {
-      allResults.push(...rougeData.value.results);
-      if (rougeData.value.errors) {
-        errors.push(...Object.values(rougeData.value.errors));
+      // Ignore abort errors
+      if (pythonData.reason?.name !== 'AbortError') {
+        errors.push(`Python API: ${pythonData.reason?.message || 'Unknown error'}`);
+        console.error('Python search failed:', pythonData.reason);
       }
-      console.log(`[Search] Rouge (VTEX): ${rougeData.value.results.length} resultados`);
-    } else if (rougeData.status === 'rejected') {
-      errors.push(`Rouge API: ${rougeData.reason?.message || 'Unknown error'}`);
-      console.error('Rouge search failed:', rougeData.reason);
-      console.log('[Search] Rouge (VTEX): error');
+      console.log('[Search] Python (Parfumerie): error or aborted');
     }
 
     console.log(`[Search] Total antes de dedup: ${allResults.length}`);
@@ -249,6 +267,12 @@ async function handleSearch(query: string): Promise<void> {
     );
 
     console.log(`[Search] Después de dedup: ${uniqueResults.length}`);
+
+    // Race condition check again before rendering
+    if (thisRequestId !== searchRequestId || signal.aborted) {
+      console.log(`[Search] Request ${thisRequestId} superseded or aborted before render, discarding`);
+      return;
+    }
 
     if (uniqueResults.length === 0) {
       const errorMsg = errors.length > 0 ? errors.join('; ') : 'No se encontraron resultados';
@@ -272,22 +296,36 @@ async function handleSearch(query: string): Promise<void> {
     const sorted = sortPerfumes(livePerfumes, currentFilters.sortBy, currentFilters.sortOrder);
     console.log(`[Search] Después de ordenar: ${sorted.length}`);
 
+    // Final race condition check before render
+    if (thisRequestId !== searchRequestId || signal.aborted) {
+      console.log(`[Search] Request ${thisRequestId} superseded or aborted before final render, discarding`);
+      return;
+    }
+
     // Render with live search banner
     renderLiveResults(sorted, query, uniqueResults.length);
 
   } catch (error) {
+    // Ignore abort errors
+    if (error instanceof Error && error.name === 'AbortError') {
+      console.log(`[Search] Request ${thisRequestId} aborted during processing`);
+      return;
+    }
     console.error('Live search failed:', error);
     showErrorState(query, error instanceof Error ? error.message : 'Intenta nuevamente más tarde');
   } finally {
-    showLoading(false);
+    // Only hide loading if this is still the current request
+    if (thisRequestId === searchRequestId) {
+      showLoading(false);
+    }
   }
 }
 
 /**
  * Fetch search results from Vercel Serverless Function
  */
-async function fetchVercelSearch(query: string): Promise<LiveSearchResponse | null> {
-  const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+async function fetchVercelSearch(query: string, signal?: AbortSignal): Promise<LiveSearchResponse | null> {
+  const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}: ${response.statusText}`);
   }
@@ -296,10 +334,21 @@ async function fetchVercelSearch(query: string): Promise<LiveSearchResponse | nu
 
 /**
  * Fetch search results from Python backend with timeout
+ * Uses provided signal for race condition cancellation, plus internal timeout
  */
-async function fetchPythonSearch(query: string): Promise<LiveSearchResponse | null> {
+async function fetchPythonSearch(query: string, signal?: AbortSignal): Promise<LiveSearchResponse | null> {
+  // Create a combined abort signal for both race condition and timeout
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), PYTHON_API_TIMEOUT_MS);
+
+  // If external signal is provided, abort when it aborts
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+  }
 
   try {
     const response = await fetch(`${PYTHON_API_URL}/search?q=${encodeURIComponent(query)}`, {
@@ -322,6 +371,10 @@ async function fetchPythonSearch(query: string): Promise<LiveSearchResponse | nu
 /**
  * Fetch search results from Rouge VTEX public catalog API with timeout
  * Uses VTEX public search endpoint: /api/catalog_system/pub/products/search?_q={query}&map=ft
+ *
+ * NOTE: This client-side fetch is likely to fail due to CORS restrictions.
+ * Rouge is already included in the Vercel serverless function (api/search.ts) which handles it server-side.
+ * This function is kept for debugging purposes only and is no longer called from handleSearch().
  */
 async function fetchRougeSearch(query: string): Promise<LiveSearchResponse | null> {
   const controller = new AbortController();
@@ -339,12 +392,19 @@ async function fetchRougeSearch(query: string): Promise<LiveSearchResponse | nul
       },
     });
 
+    console.log('[Rouge] Response status:', response.status, response.statusText);
+
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      const errorText = await response.text().catch(() => 'No response body');
+      console.error('[Rouge] HTTP error body:', errorText);
+      throw new Error(`HTTP ${response.status}: ${response.statusText} - ${errorText}`);
     }
 
     const data = await response.json() as any[];
-    console.log('[Rouge] Raw results:', data.length);
+    console.log('[Rouge] Raw results count:', data.length);
+    if (data.length > 0) {
+      console.log('[Rouge] First product sample:', JSON.stringify(data[0], null, 2).slice(0, 500));
+    }
 
     // Map VTEX products to LiveSearchResult format
     const results: LiveSearchResult[] = [];
@@ -443,6 +503,11 @@ async function fetchRougeSearch(query: string): Promise<LiveSearchResponse | nul
       } catch (err) {
         console.warn('[Rouge] Failed to parse product:', err);
       }
+    }
+
+    console.log('[Rouge] Successfully parsed:', results.length, 'products');
+    if (results.length > 0) {
+      console.log('[Rouge] Sample parsed product:', results[0]);
     }
 
     return {
