@@ -34,6 +34,17 @@
       "currency": "ARS",
       "createdAt": "2024-01-15T10:00:00Z",
       "updatedAt": "2026-12-17T04:14:23.274Z"
+    },
+    {
+      "id": "rouge",
+      "name": "Rouge",
+      "baseUrl": "https://www.rouge.com.ar",
+      "trustLevel": "trusted",
+      "isActive": true,
+      "country": "AR",
+      "currency": "ARS",
+      "createdAt": "2024-01-15T10:00:00Z",
+      "updatedAt": "2026-12-17T04:14:23.274Z"
     }
   ]
 }

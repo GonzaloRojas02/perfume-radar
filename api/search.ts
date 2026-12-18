@@ -174,15 +174,24 @@ const STORE_CONFIGS: StoreConfig[] = [
     id: 'rouge',
     name: 'Rouge',
     baseUrl: 'https://www.rouge.com.ar',
-    platform: 'tiendanube',
-    searchUrl: 'https://www.rouge.com.ar/search?q={query}',
-    timeoutMs: 4500,
+    platform: 'vtex',
+    // Use VTEX public catalog API with GraphQL v1 search
+    searchUrl: 'https://www.rouge.com.ar/_v/segment/graphql/v1?workspace=master&maxAge=short&appsEtag=remove&domain=store&locale=es-AR&__bindingId=7c8e7c46-14d8-4b21-a5b8-4d45f3e8e8b4&operationName=productSearchV3&variables={}&extensions={%22persistedQuery%22:{%22version%22:1,%22sha256Hash%22:%229b7e7c4614d84b21a5b84d45f3e8e8b4%22,%22sender%22:%22vtex.store-resources%400.x%22,%22provider%22:%22vtex.search-graphql%400.x%22}}',
+    timeoutMs: 6000,
     headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36',
+      'Accept': 'application/json, text/plain, */*',
       'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Accept-Encoding': 'gzip, deflate, br, zstd',
       'Cache-Control': 'no-cache',
       'Pragma': 'no-cache',
+      'Referer': 'https://www.rouge.com.ar/',
+      'Sec-CH-UA': '"Not)A;Brand";v="99", "Google Chrome";v="127", "Chromium";v="127"',
+      'Sec-CH-UA-Mobile': '?0',
+      'Sec-CH-UA-Platform': '"Windows"',
+      'Sec-Fetch-Dest': 'empty',
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Site': 'same-origin',
     },
   },
   {
@@ -203,7 +212,7 @@ const STORE_CONFIGS: StoreConfig[] = [
 ];
 
 // Active stores to query (add more as they're verified)
-const ACTIVE_STORES: StoreId[] = ['bagliore', 'parfumerie', 'juleriaque'];
+const ACTIVE_STORES: StoreId[] = ['bagliore', 'parfumerie', 'juleriaque', 'rouge'];
 
 // ============================================
 // JSON-LD EXTRACTION (shared logic for Tiendanube)

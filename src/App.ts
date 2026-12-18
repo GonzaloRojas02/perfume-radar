@@ -193,13 +193,14 @@ async function handleSearch(query: string): Promise<void> {
   try {
     showLoading(true);
 
-    // Search both sources in parallel
-    const [vercelData, pythonData] = await Promise.allSettled([
+    // Search all sources in parallel (Vercel, Python/Parfumerie, Rouge VTEX)
+    const [vercelData, pythonData, rougeData] = await Promise.allSettled([
       fetchVercelSearch(query),
       fetchPythonSearch(query),
+      fetchRougeSearch(query),
     ]);
 
-    // Merge results from both sources
+    // Merge results from all sources
     const allResults: LiveSearchResult[] = [];
     const errors: string[] = [];
 
@@ -225,6 +226,18 @@ async function handleSearch(query: string): Promise<void> {
       errors.push(`Python API: ${pythonData.reason?.message || 'Unknown error'}`);
       console.error('Python search failed:', pythonData.reason);
       console.log('[Search] Python (Parfumerie): error');
+    }
+
+    if (rougeData.status === 'fulfilled' && rougeData.value) {
+      allResults.push(...rougeData.value.results);
+      if (rougeData.value.errors) {
+        errors.push(...Object.values(rougeData.value.errors));
+      }
+      console.log(`[Search] Rouge (VTEX): ${rougeData.value.results.length} resultados`);
+    } else if (rougeData.status === 'rejected') {
+      errors.push(`Rouge API: ${rougeData.reason?.message || 'Unknown error'}`);
+      console.error('Rouge search failed:', rougeData.reason);
+      console.log('[Search] Rouge (VTEX): error');
     }
 
     console.log(`[Search] Total antes de dedup: ${allResults.length}`);
@@ -306,6 +319,162 @@ async function fetchPythonSearch(query: string): Promise<LiveSearchResponse | nu
   }
 }
 
+/**
+ * Fetch search results from Rouge VTEX public catalog API with timeout
+ * Uses VTEX public search endpoint: /api/catalog_system/pub/products/search?_q={query}&map=ft
+ */
+async function fetchRougeSearch(query: string): Promise<LiveSearchResponse | null> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s timeout for VTEX
+
+  try {
+    const searchUrl = `https://www.rouge.com.ar/api/catalog_system/pub/products/search?_q=${encodeURIComponent(query)}&map=ft`;
+    console.log('[Rouge] Searching:', searchUrl);
+
+    const response = await fetch(searchUrl, {
+      signal: controller.signal,
+      headers: {
+        'Accept': 'application/json',
+        'Referer': 'https://www.rouge.com.ar/',
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    const data = await response.json() as any[];
+    console.log('[Rouge] Raw results:', data.length);
+
+    // Map VTEX products to LiveSearchResult format
+    const results: LiveSearchResult[] = [];
+    for (const product of data) {
+      try {
+        // VTEX product structure
+        const productName = product.productName || '';
+        const brand = product.brand || 'Unknown';
+        const link = product.link || '';
+        const productUrl = link.startsWith('http') ? link : `https://www.rouge.com.ar${link}`;
+
+        // Get price from first item/seller
+        let price = 0;
+        let originalPrice: number | undefined;
+        let inStock = true;
+        let imageUrl: string | undefined;
+
+        if (product.items && product.items.length > 0) {
+          const item = product.items[0];
+
+          // Get image
+          if (item.images && item.images.length > 0) {
+            imageUrl = item.images[0].imageUrl;
+          }
+
+          // Get price from first seller
+          if (item.sellers && item.sellers.length > 0) {
+            const seller = item.sellers[0];
+            const offer = seller.commertialOffer;
+            if (offer) {
+              price = offer.Price || 0;
+              originalPrice = offer.ListPrice && offer.ListPrice > price ? offer.ListPrice : undefined;
+              inStock = offer.IsAvailable && (offer.AvailableQuantity || 0) > 0;
+            }
+          }
+        }
+
+        // Extract size (ml) from name
+        let sizeMl = 0;
+        const sizeMatch = productName.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+        if (sizeMatch) {
+          sizeMl = parseFloat(sizeMatch[1].replace(',', '.'));
+        }
+
+        // Extract concentration
+        let concentration = 'EDP';
+        const concPatterns = [
+          /\b(Extrait|Parfum|EDP|EDT|EDC|Eau de Parfum|Eau de Toilette|Eau de Cologne|Aftershave)\b/i,
+        ];
+        for (const pattern of concPatterns) {
+          const match = productName.match(pattern);
+          if (match) {
+            concentration = match[1].toUpperCase().replace('EAU DE PARFUM', 'EDP').replace('EAU DE TOILETTE', 'EDT').replace('EAU DE COLOGNE', 'EDC');
+            break;
+          }
+        }
+
+        // Extract gender
+        let gender = 'Unisex';
+        if (/\b(Mujer|Women|Femenino|Para mujer|Dama)\b/i.test(productName)) gender = 'Women';
+        else if (/\b(Hombre|Men|Masculino|Para hombre|Caballero)\b/i.test(productName)) gender = 'Men';
+        else if (/\b(Unisex|Mixto|Unissex)\b/i.test(productName)) gender = 'Unisex';
+
+        // Clean display name (remove size, concentration, gender)
+        let displayName = productName;
+        if (sizeMl) {
+          displayName = displayName.replace(new RegExp(`\\b${sizeMl}\\s*ml\\b`, 'i'), '').trim();
+        }
+        if (concentration) {
+          displayName = displayName.replace(new RegExp(`\\b${concentration}\\b`, 'i'), '').trim();
+        }
+        if (gender !== 'Unisex') {
+          displayName = displayName.replace(new RegExp(`\\b${gender}\\b`, 'i'), '').trim();
+        }
+        displayName = displayName.replace(/\s+/g, ' ').replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ').trim();
+        if (!displayName) displayName = productName;
+
+        results.push({
+          name: displayName,
+          brand,
+          price,
+          currency: 'ARS',
+          availability: inStock ? 'in_stock' : 'out_of_stock',
+          imageUrl,
+          productUrl,
+          concentration,
+          gender,
+          sizeMl,
+          isPromotion: !!originalPrice && originalPrice > price,
+          originalPrice,
+          query,
+          searchedAt: new Date().toISOString(),
+          storeId: 'rouge',
+          storeName: 'Rouge',
+        });
+      } catch (err) {
+        console.warn('[Rouge] Failed to parse product:', err);
+      }
+    }
+
+    return {
+      success: results.length > 0,
+      query,
+      results,
+      totalFound: results.length,
+      durationMs: 0,
+      storesQueried: ['rouge'],
+      storesSucceeded: results.length > 0 ? ['rouge'] : [],
+      storesFailed: results.length > 0 ? [] : ['rouge'],
+      errors: results.length > 0 ? {} : { rouge: 'No results found' },
+    };
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : 'Unknown error';
+    console.error('[Rouge] Search error:', errMsg);
+    return {
+      success: false,
+      query,
+      results: [],
+      totalFound: 0,
+      durationMs: 0,
+      storesQueried: ['rouge'],
+      storesSucceeded: [],
+      storesFailed: ['rouge'],
+      errors: { rouge: errMsg },
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 function handleSortChange(sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt', sortOrder: 'asc' | 'desc'): void {
   currentFilters = { sortBy, sortOrder };
   // Re-render current results if we have any
@@ -323,7 +492,7 @@ function showWelcomeState(): void {
         <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
       </svg>
       <h2>Buscador de Perfumes en Tiempo Real</h2>
-      <p>Escribe el nombre de un perfume para buscarlo en Bagliore, Parfumerie y Juleriaque</p>
+      <p>Escribe el nombre de un perfume para buscarlo en Bagliore, Parfumerie, Juleriaque y Rouge</p>
       <p class="empty-state__hint">Ejemplos: "Hawas Ice", "Sauvage", "Bleu de Chanel", "1 Million"</p>
     </div>
   `;
