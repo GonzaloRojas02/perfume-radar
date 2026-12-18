@@ -44,10 +44,8 @@ export function createStoreManager(options: StoreManagerOptions): HTMLElement & 
     <div class="store-manager__footer">
       <p class="store-manager__legend">
         <span class="legend-item"><span class="badge badge--trust trust-trusted">${getTrustIcon('trusted')}</span> De confianza</span>
-        <span class="legend-item"><span class="badge badge--trust trust-verified">${getTrustIcon('verified')}</span> Verificada</span>
-        <span class="legend-item"><span class="badge badge--trust trust-unverified">${getTrustIcon('unverified')}</span> No verificada</span>
-        <span class="legend-item"><span class="badge badge--preferred">★</span> Preferida</span>
-        <span class="legend-item"><span class="btn-icon" style="width:18px;height:18px;padding:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span> Visible</span>
+        <span class="legend-item"><span class="badge badge--preferred">★</span> Favorita</span>
+        <span class="legend-item"><span class="btn-icon" style="width:18px;height:18px;padding:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></span> Mostrar Sí/No</span>
       </p>
     </div>
   `;
