@@ -14,6 +14,123 @@ import type {
 import { sampleStores } from '../data/sample-data';
 
 /**
+ * Normalize string for comparison: lowercase, remove accents, trim
+ */
+function normalizeText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // Remove accents
+    .trim();
+}
+
+/**
+ * Detect if a product is a decant/sample/fraction
+ * Checks name and URL for decant-related keywords
+ * Also considers size threshold (≤10ml) when there's already a decant indicator
+ * Excludes legitimate travel sizes and sets
+ */
+export function isDecantItem(perfume: PerfumeWithPrices): boolean {
+  const name = normalizeText(perfume.name);
+  const brand = normalizeText(perfume.brand);
+  const fullName = `${brand} ${name}`;
+  const sizeMl = perfume.sizeMl || 0;
+
+  // Keywords that indicate decant/fraction/sample
+  const decantKeywords = [
+    'decant',
+    'decants',
+    'muestra',
+    'muestras',
+    'sample',
+    'samples',
+    'vial',
+    'viales',
+    'atomizador',
+    'atomizadores',
+    'fraccion',
+    'fracción',
+    'fraccionado',
+    'fraccionados',
+    'fraction',
+    'decantacion',
+    'decantación',
+    'split',
+    'splits',
+    'reventa',
+    'reventa',
+    'ml decant',
+    'ml muestra',
+  ];
+
+  // Keywords that indicate legitimate travel/mini sizes (NOT decants)
+  const travelKeywords = [
+    'travel',
+    'travel size',
+    'travel-size',
+    'travelsize',
+    'mini',
+    'miniatura',
+    'miniature',
+    'bolsillo',
+    'pocket',
+    'purse',
+    'set',
+    'coffret',
+    'discovery',
+    'discovery set',
+    'coleccion',
+    'colección',
+    'edicion',
+    'edición',
+    'limited edition',
+    'special edition',
+    'gift set',
+    'regalo',
+  ];
+
+  // Check for legitimate travel/set indicators first (these override decant detection)
+  for (const keyword of travelKeywords) {
+    if (fullName.includes(keyword)) {
+      return false; // It's a legitimate travel/mini/set, not a decant
+    }
+  }
+
+  // Check for decant keywords in name
+  for (const keyword of decantKeywords) {
+    if (fullName.includes(keyword)) {
+      // If explicit decant keyword found, it's a decant
+      // Exception: if it's a known legitimate size (>30ml), might be mislabeled
+      if (sizeMl > 30) {
+        continue; // Might be a full bottle with weird name, skip this keyword
+      }
+      return true;
+    }
+  }
+
+  // Check product URLs for decant indicators (if available in price entries)
+  for (const price of perfume.prices) {
+    const url = normalizeText(price.productUrl || '');
+    for (const keyword of decantKeywords) {
+      if (url.includes(keyword)) {
+        if (sizeMl > 30) continue;
+        return true;
+      }
+    }
+  }
+
+  // Size-based heuristic: very small sizes (≤10ml) without explicit travel/set keywords
+  // This catches cases where the name doesn't say "decant" but it's clearly a fraction
+  if (sizeMl > 0 && sizeMl <= 10) {
+    // Only flag as decant if there's no legitimate travel/mini indicator
+    // and it's not a known mini-size from major brands (they usually say "travel" or "mini")
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Format price with currency symbol
  */
 export function formatPrice(price: number, currency: Currency = 'ARS', locale = 'es-AR'): string {

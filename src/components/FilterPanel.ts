@@ -1,22 +1,26 @@
 /**
  * FilterPanel component - simplified for live search only
- * Search is handled by the global header input; this panel only has sort + results count
+ * Search is handled by the global header input; this panel only has sort + results count + decants filter
  */
 
 import type { UserPreferences } from '../types';
 
 interface FilterPanelOptions {
   onSortChange: (sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt', sortOrder: 'asc' | 'desc') => void;
+  onDecantsToggle: (exclude: boolean) => void;
   initialSortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt';
   initialSortOrder: 'asc' | 'desc';
+  initialExcludeDecants: boolean;
   userPrefs: UserPreferences;
 }
 
 export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
   const {
     onSortChange,
+    onDecantsToggle,
     initialSortBy,
     initialSortOrder,
+    initialExcludeDecants,
     userPrefs,
   } = options;
 
@@ -30,7 +34,7 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
 
   panel.innerHTML = `
     <div class="filter-panel__header">
-      <h2>Ordenar</h2>
+      <h2>Ordenar y filtrar</h2>
     </div>
 
     <div class="filter-panel__body">
@@ -46,6 +50,21 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
           <option value="updatedAt" ${currentSortBy === 'updatedAt' ? 'selected' : ''}>Actualizado recientemente</option>
         </select>
       </section>
+
+      <!-- Decants filter -->
+      <section class="filter-section">
+        <label class="filter-toggle" for="filter-exclude-decants">
+          <input
+            type="checkbox"
+            id="filter-exclude-decants"
+            class="filter-toggle__input"
+            ${initialExcludeDecants ? 'checked' : ''}
+          >
+          <span class="filter-toggle__slider"></span>
+          <span class="filter-toggle__label">Excluir decants</span>
+        </label>
+        <p class="filter-hint">Oculta fraccionados, muestras y decants (≤10ml sin indicación de travel/mini)</p>
+      </section>
     </div>
 
     <div class="filter-panel__footer">
@@ -55,6 +74,7 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
 
   // Event listeners
   const sortSelect = panel.querySelector('#filter-sort') as HTMLSelectElement;
+  const decantsCheckbox = panel.querySelector('#filter-exclude-decants') as HTMLInputElement;
 
   // Sort change
   sortSelect?.addEventListener('change', (e) => {
@@ -65,6 +85,12 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
     currentSortBy = sBy;
     currentSortOrder = sOrder;
     onSortChange(sBy, sOrder);
+  });
+
+  // Decants filter change
+  decantsCheckbox?.addEventListener('change', (e) => {
+    const target = e.target as HTMLInputElement;
+    onDecantsToggle(target.checked);
   });
 
   // Expose method to update results count

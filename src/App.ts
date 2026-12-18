@@ -8,6 +8,7 @@ import { defaultUserPreferences } from './data/sample-data';
 import { createPerfumeCard } from './components/PerfumeCard';
 import { createFilterPanel } from './components/FilterPanel';
 import { createStoreManager } from './components/StoreManager';
+import { isDecantItem } from './utils/helpers';
 
 // ============================================
 // ENVIRONMENT CONFIGURATION
@@ -32,6 +33,9 @@ let currentFilters: { sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | '
 // Store last search results for re-sorting without re-fetching
 let lastSearchResults: PerfumeWithPrices[] = [];
 let lastSearchQuery = '';
+
+// Decants filter state
+let excludeDecants = false;
 
 // Race condition protection: incremental request ID + AbortController
 let searchRequestId = 0;
@@ -73,8 +77,10 @@ async function init(): Promise<void> {
   // Create filter panel (simplified for live search only - search handled by global header)
   const filterPanel = createFilterPanel({
     onSortChange: handleSortChange,
+    onDecantsToggle: handleDecantsToggle,
     initialSortBy: currentFilters.sortBy,
     initialSortOrder: currentFilters.sortOrder,
+    initialExcludeDecants: excludeDecants,
     userPrefs,
   });
   filterPanelContainer.appendChild(filterPanel);
@@ -329,8 +335,8 @@ async function handleSearch(query: string): Promise<void> {
     lastSearchResults = sorted;
     lastSearchQuery = query;
 
-    // Render with live search banner
-    renderLiveResults(sorted, query, uniqueResults.length);
+    // Apply filters (decants) and render with live search banner
+    applyFilterAndRender(sorted, query);
 
   } catch (error) {
     // Ignore abort errors
@@ -572,12 +578,36 @@ function handleSortChange(sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name'
 
   // Re-render current results with new sort order (no re-fetch needed)
   if (lastSearchResults.length > 0) {
-    const sorted = sortPerfumes(lastSearchResults, sortBy, sortOrder);
-    renderLiveResults(sorted, lastSearchQuery, sorted.length);
+    applyFilterAndRender(lastSearchResults, lastSearchQuery);
   } else if (globalSearchInput?.value?.trim()) {
     // Fallback: if no stored results but there's a query in the header, do a search
     handleSearch(globalSearchInput.value.trim());
   }
+}
+
+function handleDecantsToggle(exclude: boolean): void {
+  excludeDecants = exclude;
+
+  // Re-render current results with new filter (no re-fetch needed)
+  if (lastSearchResults.length > 0) {
+    applyFilterAndRender(lastSearchResults, lastSearchQuery);
+  }
+}
+
+/**
+ * Apply decants filter and render results
+ */
+function applyFilterAndRender(results: PerfumeWithPrices[], query: string): void {
+  let filtered = results;
+  if (excludeDecants) {
+    filtered = results.filter(perfume => !isDecantItem(perfume));
+  }
+
+  // Apply current sort
+  const sorted = sortPerfumes(filtered, currentFilters.sortBy, currentFilters.sortOrder);
+
+  // Render with live search banner
+  renderLiveResults(sorted, query, filtered.length);
 }
 
 function showWelcomeState(): void {
