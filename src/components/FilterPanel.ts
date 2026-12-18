@@ -6,9 +6,9 @@
 import type { UserPreferences } from '../types';
 
 interface FilterPanelOptions {
-  onSortChange: (sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt', sortOrder: 'asc' | 'desc') => void;
+  onSortChange: (sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt' | 'favorite_first' | 'trusted_first', sortOrder: 'asc' | 'desc') => void;
   onDecantsToggle: (exclude: boolean) => void;
-  initialSortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt';
+  initialSortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt' | 'favorite_first' | 'trusted_first';
   initialSortOrder: 'asc' | 'desc';
   initialExcludeDecants: boolean;
   userPrefs: UserPreferences;
@@ -48,6 +48,8 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
           <option value="name" ${currentSortBy === 'name' ? 'selected' : ''}>Nombre (A-Z)</option>
           <option value="brand" ${currentSortBy === 'brand' ? 'selected' : ''}>Marca (A-Z)</option>
           <option value="updatedAt" ${currentSortBy === 'updatedAt' ? 'selected' : ''}>Actualizado recientemente</option>
+          <option value="favorite_first" ${currentSortBy === 'favorite_first' ? 'selected' : ''}>Favoritos primero</option>
+          <option value="trusted_first" ${currentSortBy === 'trusted_first' ? 'selected' : ''}>Confianza primero</option>
         </select>
       </section>
 
@@ -79,12 +81,20 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
   // Sort change
   sortSelect?.addEventListener('change', (e) => {
     const target = e.target as HTMLSelectElement;
-    const [sortBy, sortOrder] = target.value.split('-');
-    const sBy = sortBy as 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt';
-    const sOrder = (sortOrder as 'asc' | 'desc') || 'asc';
-    currentSortBy = sBy;
-    currentSortOrder = sOrder;
-    onSortChange(sBy, sOrder);
+    const value = target.value;
+    // Special sort options without sortOrder (always asc with price tiebreaker)
+    if (value === 'favorite_first' || value === 'trusted_first') {
+      currentSortBy = value;
+      currentSortOrder = 'asc';
+      onSortChange(value, 'asc');
+    } else {
+      const [sortBy, sortOrder] = value.split('-');
+      const sBy = sortBy as 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt';
+      const sOrder = (sortOrder as 'asc' | 'desc') || 'asc';
+      currentSortBy = sBy;
+      currentSortOrder = sOrder;
+      onSortChange(sBy, sOrder);
+    }
   });
 
   // Decants filter change

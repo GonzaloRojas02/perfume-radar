@@ -25,7 +25,9 @@ const PYTHON_API_TIMEOUT_MS = 30000;
 
 let stores: Store[] = [];
 let userPrefs: UserPreferences = loadUserPreferences(defaultUserPreferences) || defaultUserPreferences;
-let currentFilters: { sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt'; sortOrder: 'asc' | 'desc' } = {
+
+// Current sort includes store-preference-based options (favorite_first, trusted_first)
+let currentFilters: { sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt' | 'favorite_first' | 'trusted_first'; sortOrder: 'asc' | 'desc' } = {
   sortBy: 'price',
   sortOrder: 'asc'
 };
@@ -581,7 +583,7 @@ async function fetchRougeSearch(query: string): Promise<LiveSearchResponse | nul
   }
 }
 
-function handleSortChange(sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt', sortOrder: 'asc' | 'desc'): void {
+function handleSortChange(sortBy: 'price' | 'price-desc' | 'pricePerMl' | 'name' | 'brand' | 'updatedAt' | 'favorite_first' | 'trusted_first', sortOrder: 'asc' | 'desc'): void {
   currentFilters = { sortBy, sortOrder };
 
   // Re-render current results with new sort order (no re-fetch needed)
@@ -989,6 +991,44 @@ function sortPerfumes(perfumes: PerfumeWithPrices[], sortBy: string, sortOrder: 
         aVal = new Date(a.updatedAt).getTime();
         bVal = new Date(b.updatedAt).getTime();
         break;
+      case 'favorite_first': {
+        // Sort by whether perfume has at least one PREFERRED store among VISIBLE stores
+        // Preferred stores are marked with star in "Mis tiendas"
+        // Visible stores are those with "Mostrar: Sí" (visibleStoreIds)
+        const visibleStoreIds = userPrefs.visibleStoreIds ?? [];
+        const isStoreVisible = (storeId: string) => visibleStoreIds.length === 0 || visibleStoreIds.includes(storeId);
+        const preferredStoreIds = userPrefs.preferredStoreIds ?? [];
+
+        const aHasPreferred = a.prices.some(p => isStoreVisible(p.storeId) && preferredStoreIds.includes(p.storeId));
+        const bHasPreferred = b.prices.some(p => isStoreVisible(p.storeId) && preferredStoreIds.includes(p.storeId));
+
+        if (aHasPreferred && !bHasPreferred) return -1;
+        if (!aHasPreferred && bHasPreferred) return 1;
+
+        // Tiebreaker: price ascending
+        aVal = a.bestPrice?.price ?? Infinity;
+        bVal = b.bestPrice?.price ?? Infinity;
+        break;
+      }
+      case 'trusted_first': {
+        // Sort by whether perfume has at least one TRUSTED store among VISIBLE stores
+        // Trusted stores are marked with heart in "Mis tiendas"
+        // Visible stores are those with "Mostrar: Sí" (visibleStoreIds)
+        const visibleStoreIds = userPrefs.visibleStoreIds ?? [];
+        const isStoreVisible = (storeId: string) => visibleStoreIds.length === 0 || visibleStoreIds.includes(storeId);
+        const trustedStoreIds = userPrefs.trustedStoreIds ?? [];
+
+        const aHasTrusted = a.prices.some(p => isStoreVisible(p.storeId) && trustedStoreIds.includes(p.storeId));
+        const bHasTrusted = b.prices.some(p => isStoreVisible(p.storeId) && trustedStoreIds.includes(p.storeId));
+
+        if (aHasTrusted && !bHasTrusted) return -1;
+        if (!aHasTrusted && bHasTrusted) return 1;
+
+        // Tiebreaker: price ascending
+        aVal = a.bestPrice?.price ?? Infinity;
+        bVal = b.bestPrice?.price ?? Infinity;
+        break;
+      }
     }
 
     if (typeof aVal === 'string' && typeof bVal === 'string') {

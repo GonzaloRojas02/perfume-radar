@@ -185,7 +185,7 @@ export interface PerfumeFilters {
   /** Show only in-stock items */
   inStockOnly?: boolean;
   /** Sort field */
-  sortBy?: 'name' | 'brand' | 'price' | 'pricePerMl' | 'updatedAt';
+  sortBy?: 'name' | 'brand' | 'price' | 'pricePerMl' | 'updatedAt' | 'favorite_first' | 'trusted_first';
   /** Sort direction */
   sortOrder?: 'asc' | 'desc';
 }
