@@ -44,6 +44,7 @@ const mobileFilterToggle = document.getElementById('mobile-filter-toggle')!;
 const mobileStoreToggle = document.getElementById('mobile-store-toggle')!;
 const resultsCount = document.getElementById('results-count')!;
 const themeToggle = document.getElementById('theme-toggle')!;
+const globalSearchInput = document.getElementById('global-search') as HTMLInputElement;
 
 // Loading state element
 const loadingOverlay = document.createElement('div');
@@ -65,9 +66,8 @@ async function init(): Promise<void> {
   // Load stores for store manager
   await loadStores();
 
-  // Create filter panel (simplified for live search only)
+  // Create filter panel (simplified for live search only - search handled by global header)
   const filterPanel = createFilterPanel({
-    onSearch: handleSearch,
     onSortChange: handleSortChange,
     initialSortBy: currentFilters.sortBy,
     initialSortOrder: currentFilters.sortOrder,
@@ -132,6 +132,26 @@ function setupEventListeners(): void {
     }
   });
 
+  // Global header search - Enter key triggers search
+  globalSearchInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const query = globalSearchInput.value.trim();
+      if (query) {
+        handleSearch(query);
+      }
+    }
+  });
+
+  // Optional: Debounced search on input (commented out to avoid double searches with Enter)
+  // let searchDebounceTimer: ReturnType<typeof setTimeout>;
+  // globalSearchInput?.addEventListener('input', () => {
+  //   clearTimeout(searchDebounceTimer);
+  //   searchDebounceTimer = setTimeout(() => {
+  //     const query = globalSearchInput.value.trim();
+  //     if (query) handleSearch(query);
+  //   }, 300);
+  // });
+
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -141,8 +161,7 @@ function setupEventListeners(): void {
     }
     if (e.ctrlKey && e.key === 'f') {
       e.preventDefault();
-      const searchInput = filterPanelContainer.querySelector('#filter-query') as HTMLInputElement;
-      searchInput?.focus();
+      globalSearchInput?.focus();
     }
   });
 }
