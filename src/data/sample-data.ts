@@ -33,9 +33,9 @@ export const sampleStores: Store[] = [
     updatedAt: '2024-12-01T10:00:00Z',
   },
   {
-    id: 'oasis-esencias',
+    id: 'oasis',
     name: 'Oasis Esencias',
-    baseUrl: 'https://www.oasisesencias.com.ar',
+    baseUrl: 'https://esenciasoasis.com',
     trustLevel: 'trusted',
     isActive: true,
     country: 'AR',
@@ -347,7 +347,7 @@ function getPerfumeSize(perfumeId: string): number {
 export const samplePriceEntries: PriceEntry[] = [
   // Dior Sauvage EDP 60ml (~$85-110 USD = ~$85,000-110,000 ARS)
   makePriceEntry('p1', 'sauvage-edp-60', 'bagliore', 98000, 'ARS', 'in_stock', false, undefined, 0),
-  makePriceEntry('p2', 'sauvage-edp-60', 'oasis-esencias', 94000, 'ARS', 'in_stock', false, undefined, 0),
+  makePriceEntry('p2', 'sauvage-edp-60', 'oasis', 94000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p3', 'sauvage-edp-60', 'rouge', 89900, 'ARS', 'in_stock', true, 102000, 0),
   makePriceEntry('p4', 'sauvage-edp-60', 'parfumerie', 87500, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p5', 'sauvage-edp-60', 'juleriaque', 95000, 'ARS', 'in_stock', false, undefined, 0),
@@ -355,12 +355,12 @@ export const samplePriceEntries: PriceEntry[] = [
   makePriceEntry('p7', 'sauvage-edp-60', 'lumia-concept', 96500, 'ARS', 'in_stock', false, undefined, 0),
   // Historical prices for Sauvage EDP 60ml
   makePriceEntry('p8', 'sauvage-edp-60', 'bagliore', 102000, 'ARS', 'in_stock', false, undefined, 30),
-  makePriceEntry('p9', 'sauvage-edp-60', 'oasis-esencias', 99900, 'ARS', 'in_stock', false, undefined, 30),
+  makePriceEntry('p9', 'sauvage-edp-60', 'oasis', 99900, 'ARS', 'in_stock', false, undefined, 30),
   makePriceEntry('p10', 'sauvage-edp-60', 'rouge', 95000, 'ARS', 'in_stock', false, undefined, 30),
 
   // Dior Sauvage EDP 100ml (~$125-155 USD = ~$125,000-155,000 ARS)
   makePriceEntry('p11', 'sauvage-edp-100', 'bagliore', 142000, 'ARS', 'in_stock', false, undefined, 0),
-  makePriceEntry('p12', 'sauvage-edp-100', 'oasis-esencias', 138500, 'ARS', 'in_stock', false, undefined, 0),
+  makePriceEntry('p12', 'sauvage-edp-100', 'oasis', 138500, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p13', 'sauvage-edp-100', 'rouge', 129900, 'ARS', 'in_stock', true, 145000, 0),
   makePriceEntry('p14', 'sauvage-edp-100', 'parfumerie', 125000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p15', 'sauvage-edp-100', 'juleriaque', 135000, 'ARS', 'limited', false, undefined, 0),
@@ -368,11 +368,11 @@ export const samplePriceEntries: PriceEntry[] = [
   makePriceEntry('p17', 'sauvage-edp-100', 'lumia-concept', 140000, 'ARS', 'in_stock', false, undefined, 0),
   // Historical
   makePriceEntry('p18', 'sauvage-edp-100', 'bagliore', 148000, 'ARS', 'in_stock', false, undefined, 45),
-  makePriceEntry('p19', 'sauvage-edp-100', 'oasis-esencias', 144000, 'ARS', 'in_stock', false, undefined, 45),
+  makePriceEntry('p19', 'sauvage-edp-100', 'oasis', 144000, 'ARS', 'in_stock', false, undefined, 45),
 
   // Dior Sauvage EDT 100ml (~$100-120 USD = ~$100,000-120,000 ARS)
   makePriceEntry('p20', 'sauvage-edt-100', 'bagliore', 112000, 'ARS', 'in_stock', false, undefined, 0),
-  makePriceEntry('p21', 'sauvage-edt-100', 'oasis-esencias', 108000, 'ARS', 'in_stock', false, undefined, 0),
+  makePriceEntry('p21', 'sauvage-edt-100', 'oasis', 108000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p22', 'sauvage-edt-100', 'rouge', 99900, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p23', 'sauvage-edt-100', 'parfumerie', 95000, 'ARS', 'in_stock', true, 108000, 0),
   makePriceEntry('p24', 'sauvage-edt-100', 'juleriaque', 105000, 'ARS', 'in_stock', false, undefined, 0),
@@ -381,7 +381,7 @@ export const samplePriceEntries: PriceEntry[] = [
 
   // YSL Libre EDP 50ml (~$100-120 USD = ~$100,000-120,000 ARS)
   makePriceEntry('p27', 'libre-edp-50', 'bagliore', 108000, 'ARS', 'in_stock', false, undefined, 0),
-  makePriceEntry('p28', 'libre-edp-50', 'oasis-esencias', 105000, 'ARS', 'in_stock', true, 118000, 0),
+  makePriceEntry('p28', 'libre-edp-50', 'oasis', 105000, 'ARS', 'in_stock', true, 118000, 0),
   makePriceEntry('p29', 'libre-edp-50', 'rouge', 99900, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p30', 'libre-edp-50', 'parfumerie', 94500, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p31', 'libre-edp-50', 'juleriaque', 102000, 'ARS', 'out_of_stock', false, undefined, 0),
@@ -390,7 +390,7 @@ export const samplePriceEntries: PriceEntry[] = [
 
   // YSL Libre EDP 90ml (~$140-165 USD = ~$140,000-165,000 ARS)
   makePriceEntry('p34', 'libre-edp-90', 'bagliore', 155000, 'ARS', 'in_stock', false, undefined, 0),
-  makePriceEntry('p35', 'libre-edp-90', 'oasis-esencias', 149000, 'ARS', 'in_stock', false, undefined, 0),
+  makePriceEntry('p35', 'libre-edp-90', 'oasis', 149000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p36', 'libre-edp-90', 'rouge', 139900, 'ARS', 'in_stock', true, 155000, 0),
   makePriceEntry('p37', 'libre-edp-90', 'parfumerie', 135000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p38', 'libre-edp-90', 'juleriaque', 145000, 'ARS', 'in_stock', false, undefined, 0),
@@ -399,7 +399,7 @@ export const samplePriceEntries: PriceEntry[] = [
 
   // Creed Aventus EDP 50ml (~$260-295 USD = ~$260,000-295,000 ARS)
   makePriceEntry('p41', 'aventus-edp-50', 'bagliore', 285000, 'ARS', 'in_stock', false, undefined, 0),
-  makePriceEntry('p42', 'aventus-edp-50', 'oasis-esencias', 279000, 'ARS', 'in_stock', false, undefined, 0),
+  makePriceEntry('p42', 'aventus-edp-50', 'oasis', 279000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p43', 'aventus-edp-50', 'rouge', 265000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p44', 'aventus-edp-50', 'parfumerie', 272000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p45', 'aventus-edp-50', 'juleriaque', 280000, 'ARS', 'in_stock', false, undefined, 0),
@@ -407,11 +407,11 @@ export const samplePriceEntries: PriceEntry[] = [
   makePriceEntry('p47', 'aventus-edp-50', 'lumia-concept', 277000, 'ARS', 'in_stock', false, undefined, 0),
   // Historical
   makePriceEntry('p48', 'aventus-edp-50', 'bagliore', 295000, 'ARS', 'in_stock', false, undefined, 60),
-  makePriceEntry('p49', 'aventus-edp-50', 'oasis-esencias', 289000, 'ARS', 'in_stock', false, undefined, 60),
+  makePriceEntry('p49', 'aventus-edp-50', 'oasis', 289000, 'ARS', 'in_stock', false, undefined, 60),
 
   // Creed Aventus EDP 100ml (~$395-455 USD = ~$395,000-455,000 ARS)
   makePriceEntry('p50', 'aventus-edp-100', 'bagliore', 435000, 'ARS', 'in_stock', false, undefined, 0),
-  makePriceEntry('p51', 'aventus-edp-100', 'oasis-esencias', 425000, 'ARS', 'in_stock', false, undefined, 0),
+  makePriceEntry('p51', 'aventus-edp-100', 'oasis', 425000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p52', 'aventus-edp-100', 'rouge', 399000, 'ARS', 'in_stock', true, 445000, 0),
   makePriceEntry('p53', 'aventus-edp-100', 'parfumerie', 415000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p54', 'aventus-edp-100', 'juleriaque', 430000, 'ARS', 'in_stock', false, undefined, 0),
@@ -419,11 +419,11 @@ export const samplePriceEntries: PriceEntry[] = [
   makePriceEntry('p56', 'aventus-edp-100', 'lumia-concept', 422000, 'ARS', 'in_stock', false, undefined, 0),
   // Historical
   makePriceEntry('p57', 'aventus-edp-100', 'bagliore', 455000, 'ARS', 'in_stock', false, undefined, 60),
-  makePriceEntry('p58', 'aventus-edp-100', 'oasis-esencias', 445000, 'ARS', 'in_stock', false, undefined, 60),
+  makePriceEntry('p58', 'aventus-edp-100', 'oasis', 445000, 'ARS', 'in_stock', false, undefined, 60),
 
   // MFK Baccarat Rouge 540 EDP 70ml (~$215-245 USD = ~$215,000-245,000 ARS)
   makePriceEntry('p59', 'baccarat-rouge-540-edp-70', 'bagliore', 235000, 'ARS', 'in_stock', false, undefined, 0),
-  makePriceEntry('p60', 'baccarat-rouge-540-edp-70', 'oasis-esencias', 229000, 'ARS', 'in_stock', false, undefined, 0),
+  makePriceEntry('p60', 'baccarat-rouge-540-edp-70', 'oasis', 229000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p61', 'baccarat-rouge-540-edp-70', 'rouge', 215000, 'ARS', 'in_stock', true, 235000, 0),
   makePriceEntry('p62', 'baccarat-rouge-540-edp-70', 'parfumerie', 222000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p63', 'baccarat-rouge-540-edp-70', 'juleriaque', 228000, 'ARS', 'in_stock', false, undefined, 0),
@@ -434,7 +434,7 @@ export const samplePriceEntries: PriceEntry[] = [
 
   // Chanel Bleu de Chanel EDP 100ml (~$135-160 USD = ~$135,000-160,000 ARS)
   makePriceEntry('p67', 'bleu-chanel-edp-100', 'bagliore', 148000, 'ARS', 'in_stock', false, undefined, 0),
-  makePriceEntry('p68', 'bleu-chanel-edp-100', 'oasis-esencias', 142000, 'ARS', 'in_stock', false, undefined, 0),
+  makePriceEntry('p68', 'bleu-chanel-edp-100', 'oasis', 142000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p69', 'bleu-chanel-edp-100', 'rouge', 135000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p70', 'bleu-chanel-edp-100', 'parfumerie', 138000, 'ARS', 'in_stock', true, 152000, 0),
   makePriceEntry('p71', 'bleu-chanel-edp-100', 'juleriaque', 145000, 'ARS', 'in_stock', false, undefined, 0),
@@ -443,7 +443,7 @@ export const samplePriceEntries: PriceEntry[] = [
 
   // Carolina Herrera Good Girl EDP 80ml (~$115-140 USD = ~$115,000-140,000 ARS)
   makePriceEntry('p74', 'good-girl-edp-80', 'bagliore', 128000, 'ARS', 'in_stock', false, undefined, 0),
-  makePriceEntry('p75', 'good-girl-edp-80', 'oasis-esencias', 122000, 'ARS', 'in_stock', false, undefined, 0),
+  makePriceEntry('p75', 'good-girl-edp-80', 'oasis', 122000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p76', 'good-girl-edp-80', 'rouge', 115000, 'ARS', 'in_stock', false, undefined, 0),
   makePriceEntry('p77', 'good-girl-edp-80', 'parfumerie', 118000, 'ARS', 'in_stock', true, 132000, 0),
   makePriceEntry('p78', 'good-girl-edp-80', 'juleriaque', 125000, 'ARS', 'in_stock', false, undefined, 0),
@@ -508,7 +508,7 @@ export function getPerfumesWithPrices(): PerfumeWithPrices[] {
 
 export const defaultUserPreferences: UserPreferences = {
   baseCurrency: 'ARS',
-  trustedStoreIds: ['bagliore', 'oasis-esencias', 'rouge', 'parfumerie', 'juleriaque', 'pigmento', 'lumia-concept'],
+  trustedStoreIds: ['bagliore', 'oasis', 'rouge', 'parfumerie', 'juleriaque', 'pigmento', 'lumia-concept'],
   preferredStoreIds: ['bagliore'],
   theme: 'system',
   pageSize: 20,
