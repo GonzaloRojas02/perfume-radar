@@ -200,6 +200,8 @@ export interface UserPreferences {
   trustedStoreIds: string[];
   /** Preferred stores (pinned to top) */
   preferredStoreIds: string[];
+  /** Stores visible in results (showInResults = true) */
+  visibleStoreIds: string[];
   /** Theme preference */
   theme: 'light' | 'dark' | 'system';
   /** Items per page */

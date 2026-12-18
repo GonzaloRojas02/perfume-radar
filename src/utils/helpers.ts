@@ -627,3 +627,16 @@ export function toggleStorePreferred(prefs: UserPreferences, storeId: string): U
       : [...prefs.preferredStoreIds, storeId],
   };
 }
+
+/**
+ * Toggle store visibility in results
+ */
+export function toggleStoreVisible(prefs: UserPreferences, storeId: string): UserPreferences {
+  const visible = prefs.visibleStoreIds.includes(storeId);
+  return {
+    ...prefs,
+    visibleStoreIds: visible
+      ? prefs.visibleStoreIds.filter(id => id !== storeId)
+      : [...prefs.visibleStoreIds, storeId],
+  };
+}

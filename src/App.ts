@@ -41,6 +41,9 @@ let excludeDecants = false;
 let searchRequestId = 0;
 let currentAbortController: AbortController | null = null;
 
+// Store manager reference for refresh
+let storeManager: HTMLElement & { refresh: (prefs: UserPreferences) => void } | null = null;
+
 // ============================================
 // DOM ELEMENTS
 // ============================================
@@ -86,10 +89,15 @@ async function init(): Promise<void> {
   filterPanelContainer.appendChild(filterPanel);
 
   // Create store manager
-  const storeManager = createStoreManager({
+  storeManager = createStoreManager({
     stores,
     userPrefs,
     onPrefsChange: handlePrefsChange,
+    onVisibilityChange: () => {
+      if (lastSearchQuery && lastSearchResults.length > 0) {
+        applyFilterAndRender(lastSearchResults, lastSearchQuery);
+      }
+    },
   });
   storeManagerContainer.appendChild(storeManager);
 
@@ -595,7 +603,7 @@ function handleDecantsToggle(exclude: boolean): void {
 }
 
 /**
- * Apply perfume-only filter, decants filter and render results
+ * Apply perfume-only filter, decants filter, store visibility filter and render results
  * isPerfumeOnly is always applied (no UI toggle) to exclude cosmetics, skincare, body/hair care, etc.
  */
 function applyFilterAndRender(results: PerfumeWithPrices[], query: string): void {
@@ -607,11 +615,62 @@ function applyFilterAndRender(results: PerfumeWithPrices[], query: string): void
     filtered = filtered.filter(perfume => !isDecantItem(perfume));
   }
 
+  // Apply store visibility filter (hide prices from hidden stores)
+  const visibleStoreIds = userPrefs.visibleStoreIds ?? [];
+  if (visibleStoreIds.length > 0) {
+    filtered = filtered.map(perfume => ({
+      ...perfume,
+      prices: perfume.prices.filter(p => visibleStoreIds.includes(p.storeId))
+    })).filter(perfume => perfume.prices.length > 0);
+  }
+
+  // Check if all stores are hidden (visibleStoreIds is empty)
+  const allStoresHidden = visibleStoreIds.length === 0;
+  if (allStoresHidden) {
+    showAllStoresHiddenState(query);
+    return;
+  }
+
   // Apply current sort
   const sorted = sortPerfumes(filtered, currentFilters.sortBy, currentFilters.sortOrder);
 
   // Render with live search banner
   renderLiveResults(sorted, query, filtered.length);
+}
+
+/**
+ * Show empty state when all stores are hidden
+ */
+function showAllStoresHiddenState(query: string): void {
+  lastSearchResults = [];
+  lastSearchQuery = query;
+  perfumeGrid.innerHTML = `
+    <div class="empty-state">
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>
+      </svg>
+      <h3>Todas las tiendas están ocultas</h3>
+      <p>No hay tiendas visibles en los resultados para "<strong>${escapeHtml(query)}</strong>"</p>
+      <button class="btn btn--primary" id="btn-show-all-stores">Mostrar todas las tiendas</button>
+    </div>
+  `;
+  updateResultsCount(0);
+
+  // Add event listener for "Show all stores" button
+  const btn = document.getElementById('btn-show-all-stores');
+  btn?.addEventListener('click', () => {
+    // Show all stores by adding all active store IDs to visibleStoreIds
+    const allStoreIds = stores.filter(s => s.isActive).map(s => s.id);
+    userPrefs = {
+      ...userPrefs,
+      visibleStoreIds: allStoreIds,
+    };
+    saveUserPreferences(userPrefs);
+    // Re-apply filters
+    applyFilterAndRender(lastSearchResults, lastSearchQuery);
+    // Refresh store manager UI
+    storeManager?.refresh(userPrefs);
+  });
 }
 
 function showWelcomeState(): void {
@@ -739,9 +798,10 @@ function handleStorePreferredToggle(storeId: string): void {
 function handlePrefsChange(newPrefs: UserPreferences): void {
   userPrefs = newPrefs;
   saveUserPreferences(userPrefs);
-  const searchInput = filterPanelContainer.querySelector('#filter-query') as HTMLInputElement;
-  if (searchInput?.value?.trim()) {
-    handleSearch(searchInput.value.trim());
+
+  // Re-apply filters without re-fetching (reactive pipeline)
+  if (lastSearchQuery && lastSearchResults.length > 0) {
+    applyFilterAndRender(lastSearchResults, lastSearchQuery);
   }
 }
 

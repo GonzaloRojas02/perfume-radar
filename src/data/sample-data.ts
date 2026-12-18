@@ -510,6 +510,7 @@ export const defaultUserPreferences: UserPreferences = {
   baseCurrency: 'ARS',
   trustedStoreIds: ['bagliore', 'oasis', 'rouge', 'parfumerie', 'juleriaque', 'pigmento', 'lumia-concept'],
   preferredStoreIds: ['bagliore'],
+  visibleStoreIds: ['bagliore', 'oasis', 'rouge', 'parfumerie', 'juleriaque', 'pigmento', 'lumia-concept'],
   theme: 'system',
   pageSize: 20,
   defaultFilters: {
