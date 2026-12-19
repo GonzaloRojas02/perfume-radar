@@ -763,7 +763,7 @@ function applyFilterAndRender(results: PerfumeWithPrices[], query: string): void
   // Normalize storeId comparison (lowercase/trim) so 'Parfumerie' matches 'parfumerie'
   const visibleStoreIds = userPrefs.visibleStoreIds ?? [];
   const isStoreVisible = (storeId: string) =>
-    visibleStoreIds.length === 0 ||
+    visibleStoreIds.length === 0 ? false : // Si no hay tiendas visibles, nada se muestra
     visibleStoreIds.some(id => id.toLowerCase().trim() === storeId.toLowerCase().trim());
 
   // Create new copies (don't mutate original arrays) so toggling filters
@@ -812,7 +812,8 @@ function applyFilterAndRender(results: PerfumeWithPrices[], query: string): void
  * Show empty state when all stores are hidden
  */
 function showAllStoresHiddenState(query: string): void {
-  lastSearchResults = [];
+  // NO limpiar lastSearchResults: el botón "Mostrar todas las tiendas"
+  // debe poder volver a aplicar los resultados originales
   lastSearchQuery = query;
   perfumeGrid.innerHTML = `
     <div class="empty-state">
@@ -1195,7 +1196,9 @@ function sortPerfumes(perfumes: PerfumeWithPrices[], sortBy: string, sortOrder: 
         // Preferred stores are marked with star in "Mis tiendas"
         // Visible stores are those with "Mostrar: Sí" (visibleStoreIds)
         const visibleStoreIds = userPrefs.visibleStoreIds ?? [];
-        const isStoreVisible = (storeId: string) => visibleStoreIds.length === 0 || visibleStoreIds.includes(storeId);
+        const isStoreVisible = (storeId: string) => visibleStoreIds.length > 0 && (
+          visibleStoreIds.some(id => id.toLowerCase().trim() === storeId.toLowerCase().trim())
+        );
         const preferredStoreIds = userPrefs.preferredStoreIds ?? [];
 
         const aHasPreferred = a.prices.some(p => isStoreVisible(p.storeId) && preferredStoreIds.includes(p.storeId));
@@ -1214,7 +1217,9 @@ function sortPerfumes(perfumes: PerfumeWithPrices[], sortBy: string, sortOrder: 
         // Trusted stores are marked with heart in "Mis tiendas"
         // Visible stores are those with "Mostrar: Sí" (visibleStoreIds)
         const visibleStoreIds = userPrefs.visibleStoreIds ?? [];
-        const isStoreVisible = (storeId: string) => visibleStoreIds.length === 0 || visibleStoreIds.includes(storeId);
+        const isStoreVisible = (storeId: string) => visibleStoreIds.length > 0 && (
+          visibleStoreIds.some(id => id.toLowerCase().trim() === storeId.toLowerCase().trim())
+        );
         const trustedStoreIds = userPrefs.trustedStoreIds ?? [];
 
         const aHasTrusted = a.prices.some(p => isStoreVisible(p.storeId) && trustedStoreIds.includes(p.storeId));
