@@ -3,7 +3,7 @@
  * Searches stores in real-time via Vercel Serverless Function + Python Backend
  */
 
-import type { PerfumeWithPrices, Store, UserPreferences, Currency, Availability, Concentration, Gender } from './types';
+import type { PerfumeWithPrices, Store, UserPreferences, Currency, Availability, Concentration, Gender, PriceEntry } from './types';
 import { defaultUserPreferences } from './data/sample-data';
 import { createPerfumeCard } from './components/PerfumeCard';
 import { createFilterPanel } from './components/FilterPanel';
@@ -38,6 +38,12 @@ let lastSearchQuery = '';
 
 // Decants filter state
 let excludeDecants = false;
+
+// New in-memory filters: Solo en stock / Solo con descuento / Rango de precio
+let soloEnStock = false;
+let soloConDescuento = false;
+let priceMin = '';
+let priceMax = '';
 
 // Race condition protection: incremental request ID + AbortController
 let searchRequestId = 0;
@@ -83,6 +89,10 @@ async function init(): Promise<void> {
   const filterPanel = createFilterPanel({
     onSortChange: handleSortChange,
     onDecantsToggle: handleDecantsToggle,
+    onSoloEnStockToggle: handleSoloEnStockToggle,
+    onSoloConDescuentoToggle: handleSoloConDescuentoToggle,
+    onPriceRangeChange: handlePriceRangeChange,
+    onClearFilters: handleClearFilters,
     initialSortBy: currentFilters.sortBy,
     initialSortOrder: currentFilters.sortOrder,
     initialExcludeDecants: excludeDecants,
@@ -210,6 +220,7 @@ interface LiveSearchResult {
   storeName: string;
   isPromotion: boolean;
   originalPrice?: number;
+  discount?: number;
   query: string;
   searchedAt: string;
 }
@@ -604,6 +615,113 @@ function handleDecantsToggle(exclude: boolean): void {
   }
 }
 
+function handleSoloEnStockToggle(checked: boolean): void {
+  soloEnStock = checked;
+
+  // Re-render current results with new filter (no re-fetch needed, no new search)
+  if (lastSearchResults.length > 0) {
+    applyFilterAndRender(lastSearchResults, lastSearchQuery);
+  }
+}
+
+function handleSoloConDescuentoToggle(checked: boolean): void {
+  soloConDescuento = checked;
+
+  // Re-render current results with new filter (no re-fetch needed, no new search)
+  if (lastSearchResults.length > 0) {
+    applyFilterAndRender(lastSearchResults, lastSearchQuery);
+  }
+}
+
+function handlePriceRangeChange(min: string, max: string): void {
+  priceMin = min;
+  priceMax = max;
+
+  // Re-render current results with new filter (no re-fetch needed, no new search)
+  if (lastSearchResults.length > 0) {
+    applyFilterAndRender(lastSearchResults, lastSearchQuery);
+  }
+}
+
+function handleClearFilters(): void {
+  excludeDecants = false;
+  soloEnStock = false;
+  soloConDescuento = false;
+  priceMin = '';
+  priceMax = '';
+
+  // Re-render current results with the cleared filters (no re-fetch needed)
+  if (lastSearchResults.length > 0) {
+    applyFilterAndRender(lastSearchResults, lastSearchQuery);
+  }
+}
+
+// ============================================
+// NEW FILTERS (Solo en stock / Solo con descuento / Rango de precio)
+// ============================================
+
+/** Availability considered "in stock" (in_stock or limited = pocas unidades, still available) */
+function isInStockAvailability(availability: Availability): boolean {
+  return availability === 'in_stock' || availability === 'limited';
+}
+
+/** Whether an offer has a real discount (originalPrice > price, discount > 0, or isPromotion) */
+function hasRealDiscount(price: PriceEntry): boolean {
+  if (price.isPromotion) return true;
+  if (typeof price.originalPrice === 'number' && price.originalPrice > price.price) return true;
+  if (typeof price.discount === 'number' && price.discount > 0) return true;
+  return false;
+}
+
+/** Parse a price bound from a string ('' means no bound) */
+function getPriceBound(value: string): number | undefined {
+  if (value === null || value.trim() === '') return undefined;
+  const n = parseFloat(value);
+  return isNaN(n) ? undefined : n;
+}
+
+/**
+ * Apply the new filters (Solo en stock, Solo con descuento, Rango de precio)
+ * to a list of perfumes that already passed the perfume-only, decants and
+ * store-visibility filters.
+ */
+function applyNewFiltersToPerfumes(filtered: PerfumeWithPrices[]): PerfumeWithPrices[] {
+  let result = filtered;
+
+  // Solo en stock: ocultar ofertas sin stock; si la tarjeta se queda sin
+  // ofertas visibles en stock, ocultarla
+  if (soloEnStock) {
+    result = result
+      .map(perfume => ({
+        ...perfume,
+        prices: perfume.prices.filter(p => isInStockAvailability(p.availability)),
+      }))
+      .filter(perfume => perfume.prices.length > 0);
+  }
+
+  // Solo con descuento: mostrar tarjetas que tengan al menos una oferta
+  // visible con descuento real (originalPrice > price o discount > 0)
+  if (soloConDescuento) {
+    result = result.filter(perfume => perfume.prices.some(p => hasRealDiscount(p)));
+  }
+
+  // Rango de precio: filtrar evaluando el precio mínimo visible de la tarjeta
+  // (si Mín está vacío, sin límite inferior; si Máx está vacío, sin límite superior)
+  const minBound = getPriceBound(priceMin);
+  const maxBound = getPriceBound(priceMax);
+  if (minBound !== undefined || maxBound !== undefined) {
+    result = result.filter(perfume => {
+      if (perfume.prices.length === 0) return false;
+      const minPrice = Math.min(...perfume.prices.map(p => p.price));
+      if (minBound !== undefined && minPrice < minBound) return false;
+      if (maxBound !== undefined && minPrice > maxBound) return false;
+      return true;
+    });
+  }
+
+  return result;
+}
+
 /**
  * Apply perfume-only filter, decants filter, store visibility filter and render results
  * isPerfumeOnly is always applied (no UI toggle) to exclude cosmetics, skincare, body/hair care, etc.
@@ -630,6 +748,24 @@ function applyFilterAndRender(results: PerfumeWithPrices[], query: string): void
   // Check if all stores are hidden (no prices left after filtering)
   if (filtered.length === 0 && results.length > 0) {
     showAllStoresHiddenState(query);
+    return;
+  }
+
+  // Apply the new filters (Solo en stock, Solo con descuento, Rango de precio) in memory
+  if (soloEnStock || soloConDescuento || priceMin.trim() !== '' || priceMax.trim() !== '') {
+    filtered = applyNewFiltersToPerfumes(filtered);
+  }
+
+  // If no results remain, show a clear empty state with a "Limpiar filtros" button
+  if (filtered.length === 0) {
+    if (results.length > 0) {
+      // The active filters removed all results
+      showFilteredEmptyState(query);
+    } else {
+      // No search results at all: render the live banner with zero results
+      const sorted = sortPerfumes(filtered, currentFilters.sortBy, currentFilters.sortOrder);
+      renderLiveResults(sorted, query, 0);
+    }
     return;
   }
 
@@ -673,6 +809,36 @@ function showAllStoresHiddenState(query: string): void {
     // Refresh store manager UI
     storeManager?.refresh(userPrefs);
   });
+}
+
+/**
+ * Show a clear empty state when the filters leave 0 results,
+ * with a "Limpiar filtros" button that resets the filters.
+ */
+function showFilteredEmptyState(query: string): void {
+  perfumeGrid.innerHTML = `
+    <div class="empty-state">
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <circle cx="12" cy="12" r="10"/><path d="M8 12h.01M12 12v.01M16 12h.01"/>
+      </svg>
+      <h3>Sin resultados para los filtros aplicados</h3>
+      <p>Los filtros activos eliminaron todos los resultados para "<strong>${escapeHtml(query)}</strong>"</p>
+      <p class="empty-state__hint">Ajustá el rango de precio, desmarcá "Solo en stock" o "Solo con descuento", o usá Limpiar filtros</p>
+      <button class="btn btn--primary" id="btn-clear-filters-empty">Limpiar filtros</button>
+    </div>
+  `;
+  const btn = document.getElementById('btn-clear-filters-empty');
+  if (btn) {
+    btn.addEventListener('click', () => {
+      // Reset all filter controls (new filters + Excluir decants) through the filter panel,
+      // which notifies App via onClearFilters to reset state and re-render without re-fetching
+      const panel = filterPanelContainer.querySelector('.filter-panel') as any;
+      if (panel && typeof panel.resetFilters === 'function') {
+        panel.resetFilters();
+      }
+    });
+  }
+  updateResultsCount(0);
 }
 
 function showWelcomeState(): void {
@@ -923,6 +1089,7 @@ function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices
     availability,
     isPromotion: isPromotion,
     originalPrice: originalPrice,
+    discount: result.discount,
     recordedAt: searchedAt,
     pricePerMl: sizeMl > 0 ? price / sizeMl : undefined,
   };
