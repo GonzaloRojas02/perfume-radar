@@ -128,6 +128,8 @@ export interface PriceEntry {
   isPromotion: boolean;
   /** Original price if on promotion */
   originalPrice?: number;
+  /** Optional transfer/contado price (e.g. Bagliore, Oasis Esencias TiendaNube stores) */
+  transferPrice?: number;
   /** Discount percentage (0-100) if provided by the source */
   discount?: number;
   /** Timestamp when this price was recorded (ISO 8601) */

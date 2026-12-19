@@ -193,6 +193,7 @@ function createStorePriceRow(
       <div class="store-price">
         ${originalPriceHtml}
         <span class="current-price">${formatPrice(price.price, price.currency)}</span>
+        ${price.transferPrice ? `<span class="transfer-price">Transf. ${formatPrice(price.transferPrice, price.currency)}</span>` : ''}
         ${price.pricePerMl ? `<span class="price-per-ml">${formatPricePerMl(price.pricePerMl, price.currency)}</span>` : ''}
       </div>
 

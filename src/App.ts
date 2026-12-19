@@ -221,6 +221,8 @@ interface LiveSearchResult {
   isPromotion: boolean;
   originalPrice?: number;
   discount?: number;
+  /** Optional transfer/contado price (e.g. Bagliore, Oasis Esencias TiendaNube stores) */
+  transferPrice?: number;
   query: string;
   searchedAt: string;
 }
@@ -1110,6 +1112,7 @@ function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices
   const currency = (result.currency || 'ARS') as Currency;
   const isPromotion = result.isPromotion ?? false;
   const originalPrice = result.originalPrice;
+  const transferPrice = result.transferPrice;
   const searchedAt = result.searchedAt || new Date().toISOString();
 
   const priceEntry = {
@@ -1122,6 +1125,7 @@ function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices
     availability,
     isPromotion: isPromotion,
     originalPrice: originalPrice,
+    transferPrice: transferPrice,
     discount: result.discount,
     recordedAt: searchedAt,
     pricePerMl: sizeMl > 0 ? price / sizeMl : undefined,

@@ -256,6 +256,8 @@ interface LiveSearchResult {
   storeName: string;
   isPromotion: boolean;
   originalPrice?: number;
+  /** Optional transfer/contado price (e.g. Bagliore, Oasis Esencias TiendaNube stores) */
+  transferPrice?: number;
   query: string;
   searchedAt: string;
 }
@@ -491,6 +493,60 @@ function extractJsonLdProducts(html: string): JsonLdProduct[] {
   }
 
   return products;
+}
+
+// ============================================
+// TRANSFER PRICE EXTRACTION (TiendaNube: Bagliore, Oasis Esencias)
+// ============================================
+
+interface TransferPriceMatch {
+  price: number;
+  position: number;
+}
+
+/**
+ * Extract transfer/contado prices from raw TiendaNube HTML for Bagliore and Oasis Esencias.
+ * Matches price amounts directly associated with "Transferencia" payment text, e.g.:
+ *   - Bagliore: "$90.800 pagando con Transferencia"
+ *   - Oasis Esencias: "$89.625,00 con Transferencia"
+ *
+ * The regex requires the keyword "Transferencia" immediately after the price amount
+ * (optionally preceded by "pagando con" or "con"), so "Precio sin impuestos" is
+ * implicitly ignored — it never contains "Transferencia".
+ *
+ * Argentine amount parsing:
+ *   $90.800   → 90800   (dot = thousands separator, removed)
+ *   $89.625,00 → 89625  (dot = thousands, comma = decimal; dots removed, comma → dot)
+ */
+function extractTransferPricesFromHtml(html: string): TransferPriceMatch[] {
+  const matches: TransferPriceMatch[] = [];
+  const regex = /\$\s*([\d]{1,3}(?:\.\d{3})*(?:,\d{1,2})?)\s*(?:pagando\s+con\s+|con\s+)?Transferencia/gi;
+  let match;
+  while ((match = regex.exec(html)) !== null) {
+    const price = parseArgentinePrice(match[1]);
+    if (price !== undefined) {
+      matches.push({ price, position: match.index });
+    }
+  }
+  return matches;
+}
+
+/**
+ * Parse an Argentine price string into a clean number.
+ *   $90.800   → 90800   (dot = thousands separator)
+ *   $89.625,00 → 89625  (dot = thousands, comma = decimal)
+ */
+function parseArgentinePrice(raw: string): number | undefined {
+  let cleaned = raw.replace(/\s/g, '');
+  if (cleaned.includes(',')) {
+    // Has decimal comma: dots are thousands separators, comma is decimal
+    cleaned = cleaned.replace(/\./g, '').replace(/,/g, '.');
+  } else {
+    // No comma: dots are thousands separators only
+    cleaned = cleaned.replace(/\./g, '');
+  }
+  const parsed = parseFloat(cleaned);
+  return isNaN(parsed) ? undefined : parsed;
 }
 
 // ============================================
@@ -925,18 +981,43 @@ async function searchStore(
       availability: Availability;
       imageUrl?: string;
       productUrl: string;
+      transferPrice?: number;
     }> = [];
 
     if (store.platform === 'tiendanube') {
-      // Bagliore, Rouge, Pigmento - use JSON-LD from HTML
+      // Bagliore, Rouge, Pigmento, Oasis Esencias - use JSON-LD from HTML
       const html = await response.text();
       const jsonLdProducts = extractJsonLdProducts(html);
+
+      // Extract transfer/contado prices from raw HTML for Bagliore and Oasis Esencias
+      // Matches patterns like "$90.800 pagando con Transferencia" or "$89.625,00 con Transferencia"
+      // The "Transferencia" keyword is required, so "Precio sin impuestos" is implicitly ignored.
+      const transferPrices = store.id === 'bagliore' || store.id === 'oasis'
+        ? extractTransferPricesFromHtml(html)
+        : [];
+
       if (jsonLdProducts.length === 0) {
         console.log(`[API Search] ${store.name}: No JSON-LD products found`);
       } else {
         for (const jsonLd of jsonLdProducts) {
           const parsed = parseJsonLdProduct(jsonLd, searchUrl, store.id, store.name);
           if (parsed) {
+            // Match transfer price to this product by nearest position before productUrl in HTML
+            let transferPrice: number | undefined;
+            if (transferPrices.length > 0 && parsed.productUrl) {
+              const urlPos = html.indexOf(parsed.productUrl);
+              if (urlPos !== -1) {
+                // Nearest transfer price occurring before the product URL in the HTML
+                let nearest: { price: number; position: number } | undefined;
+                for (const tp of transferPrices) {
+                  if (tp.position < urlPos && (!nearest || tp.position > nearest.position)) {
+                    nearest = tp;
+                  }
+                }
+                if (nearest) transferPrice = nearest.price;
+              }
+            }
+
             parsedProducts.push({
               name: parsed.name,
               brand: parsed.brand,
@@ -946,6 +1027,7 @@ async function searchStore(
               availability: parsed.availability,
               imageUrl: parsed.imageUrl,
               productUrl: parsed.productUrl,
+              transferPrice,
             });
           }
         }
@@ -1009,6 +1091,7 @@ async function searchStore(
           sizeMl: sizeMl || 0,
           isPromotion: !!prod.originalPrice && prod.originalPrice > prod.price,
           originalPrice: prod.originalPrice,
+          transferPrice: prod.transferPrice,
           query: searchQuery,
           searchedAt: new Date().toISOString(),
           storeId: store.id,
