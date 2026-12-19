@@ -780,12 +780,12 @@ ul, ol {
   color: #fde68a;
 }
 
-.trust-trusted { background-color: #dcfce7; color: #166534; }
+.trust-trusted { background-color: #d1fae5; color: #065f46; }
 .trust-verified { background-color: #dbeafe; color: #1e40af; }
 .trust-unverified { background-color: #f3f4f6; color: #374151; }
 .trust-blocked { background-color: #fee2e2; color: #991b1b; }
 
-[data-theme="dark"] .trust-trusted { background-color: #14532d; color: #86efac; }
+[data-theme="dark"] .trust-trusted { background-color: #064e3b; color: #34d399; }
 [data-theme="dark"] .trust-verified { background-color: #1e3a5f; color: #93c5fd; }
 [data-theme="dark"] .trust-unverified { background-color: #374151; color: #d1d5db; }
 [data-theme="dark"] .trust-blocked { background-color: #7f1d1d; color: #fca5a5; }
@@ -1048,8 +1048,8 @@ ul, ol {
   gap: 0.25rem;
   font-size: 0.75rem;
   font-weight: 500;
-  color: var(--color-success);
-  background-color: rgba(22, 163, 74, 0.1);
+  color: #10b981;
+  background-color: rgba(16, 185, 129, 0.12);
   padding: 0.125rem 0.5rem;
   border-radius: var(--radius-full);
   white-space: nowrap;
@@ -1057,8 +1057,8 @@ ul, ol {
 }
 
 [data-theme="dark"] .trust-count {
-  background-color: rgba(34, 197, 94, 0.15);
-  color: var(--color-success);
+  background-color: rgba(22, 185, 121, 0.15);
+  color: #16b979;
 }
 
 /* Store price list - flex column to push actions to bottom */
@@ -1339,6 +1339,50 @@ ul, ol {
 .price-entry__action-btn.trusted.active {
   color: var(--color-success);
 }
+
+/* Mis tiendas — acción De confianza (corazón) activa: verde esmeralda, fondo violeta oscuro */
+.store-actions .btn-trust.active {
+  color: #10b981;
+  background-color: rgba(37, 25, 70, 0.6);
+}
+.store-actions .btn-trust.active:hover { color: #16b979; }
+
+/* Mis tiendas — acción Favorita (estrella) activa: se mantiene ámbar/dorado */
+.store-actions .btn-preferred.active { color: #eab308; }
+.store-actions .btn-preferred.active:hover { color: #f59e0b; }
+
+/* Mis tiendas — acción Mostrar Sí/No (ojo) activa: celeste brillante */
+.store-actions .btn-visible.active { color: #0ea5e9; }
+.store-actions .btn-visible.active:hover { color: #22b8f0; }
+
+/* Tarjetas de perfume — acción De confianza (corazón) activa: verde esmeralda */
+.btn-trust-toggle.active {
+  color: #10b981;
+  background-color: rgba(37, 25, 70, 0.6);
+}
+.btn-trust-toggle.active:hover { color: #16b979; }
+
+/* Tarjetas de perfume — acción Favorita (estrella) activa: se mantiene ámbar/dorado */
+.btn-preferred-toggle.active { color: #eab308; }
+.btn-preferred-toggle.active:hover { color: #f59e0b; }
+
+/* Leyenda de Mis tiendas — ícono Mostrar Sí/No en celeste brillante */
+.store-manager__legend .btn-icon { color: #0ea5e9; }
+
+/* Tema oscuro — tonos más claros para leer sobre fondos violetas */
+[data-theme="dark"] .store-actions .btn-trust.active { color: #16b979; }
+[data-theme="dark"] .store-actions .btn-trust.active:hover { color: #34d399; }
+[data-theme="dark"] .store-actions .btn-preferred.active { color: #f59e0b; }
+[data-theme="dark"] .store-actions .btn-preferred.active:hover { color: #fcd34d; }
+[data-theme="dark"] .store-actions .btn-visible.active { color: #22b8f0; }
+[data-theme="dark"] .store-actions .btn-visible.active:hover { color: #38bdf8; }
+
+[data-theme="dark"] .btn-trust-toggle.active { color: #16b979; }
+[data-theme="dark"] .btn-trust-toggle.active:hover { color: #34d399; }
+[data-theme="dark"] .btn-preferred-toggle.active { color: #f59e0b; }
+[data-theme="dark"] .btn-preferred-toggle.active:hover { color: #fcd34d; }
+
+[data-theme="dark"] .store-manager__legend .btn-icon { color: #22b8f0; }
 
 /* Price history */
 .perfume-card__history {
