@@ -505,18 +505,59 @@ interface TransferPriceMatch {
 }
 
 /**
- * Extract transfer/contado prices from raw TiendaNube HTML for Bagliore and Oasis Esencias.
- * Matches price amounts directly associated with "Transferencia" payment text, e.g.:
- *   - Bagliore: "$90.800 pagando con Transferencia"
- *   - Oasis Esencias: "$89.625,00 con Transferencia"
+ * Extrae el precio de transferencia de Bagliore desde el HTML nativo de TiendaNube.
  *
- * The regex requires the keyword "Transferencia" immediately after the price amount
- * (optionally preceded by "pagando con" or "con"), so "Precio sin impuestos" is
- * implicitly ignored — it never contains "Transferencia".
+ * Selectores DOM (TiendaNube checkout widget):
+ *   .js-payment-discount-price-product-container
+ *     └─ .js-payment-discount-name-product  -> debe contener "Transferencia"
+ *     └─ .js-payment-discount-price-product -> texto del precio o atributo
+ *                                             data-priceraw-without-shipping (centavos / 100)
  *
- * Argentine amount parsing:
- *   $90.800   → 90800   (dot = thousands separator, removed)
- *   $89.625,00 → 89625  (dot = thousands, comma = decimal; dots removed, comma → dot)
+ * Se ignora explícitamente cualquier mención de "Precio sin impuestos".
+ */
+function extractBaglioreTransferPrice(html: string): number | undefined {
+  // Busca bloques de contenedor de descuento por pago en el HTML
+  const containerRegex = /<div[^>]*class="[^"]*js-payment-discount-price-product-container[^"]*"[^>]*>([\s\S]*?)<\/div>/gi;
+  let match;
+  while ((match = containerRegex.exec(html)) !== null) {
+    const containerHtml = match[1];
+
+    // Verificar que el nombre del medio de pago contenga "Transferencia"
+    const nameMatch = containerHtml.match(/<[^>]*class="[^"]*js-payment-discount-name-product[^"]*"[^>]*>([\s\S]*?)<\/\w+>/i);
+    if (!nameMatch || !/Transferencia/i.test(nameMatch[1])) {
+      continue;
+    }
+
+    // Ignorar explícitamente "Precio sin impuestos"
+    if (/Precio\s+sin\s+impuestos/i.test(containerHtml)) {
+      continue;
+    }
+
+    // Intentar atributo data-priceraw-without-shipping (centavos)
+    const dataAttrMatch = containerHtml.match(/data-priceraw-without-shipping=["'](\d+)["']/i);
+    if (dataAttrMatch) {
+      const cents = parseInt(dataAttrMatch[1], 10);
+      const price = Math.round(cents / 100);
+      if (price > 0) return price;
+    }
+
+    // Intentar texto del elemento .js-payment-discount-price-product
+    const priceElMatch = containerHtml.match(/<[^>]*class="[^"]*js-payment-discount-price-product[^"]*"[^>]*>([\s\S]*?)<\/\w+>/i);
+    if (priceElMatch) {
+      const priceText = priceElMatch[1].replace(/<[^>]*>/g, '').trim();
+      const amountMatch = priceText.match(/\$\s*([\d]{1,3}(?:\.\d{3})*(?:,\d{1,2})?)/);
+      if (amountMatch) {
+        const parsed = parseArgentinePrice(amountMatch[1]);
+        if (parsed !== undefined && parsed > 0) return parsed;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Extrae precios de transferencia asociados a "/pagando con Transferencia/i"
+ * en el HTML crudo (scripts/widgets). Devuelve lista con posiciones.
  */
 function extractTransferPricesFromHtml(html: string): TransferPriceMatch[] {
   const matches: TransferPriceMatch[] = [];
@@ -532,17 +573,27 @@ function extractTransferPricesFromHtml(html: string): TransferPriceMatch[] {
 }
 
 /**
- * Parse an Argentine price string into a clean number.
- *   $90.800   → 90800   (dot = thousands separator)
- *   $89.625,00 → 89625  (dot = thousands, comma = decimal)
+ * Para Oasis Esencias: si no hay transfer price en el HTML estático, calcula
+ * un 25% de descuento por pago con transferencia sobre el precio normal.
+ */
+function computeOasisTransferPrice(price: number): number | undefined {
+  if (!price || price <= 0) return undefined;
+  const transferPrice = Math.round(price * 0.75);
+  return transferPrice > 0 && transferPrice < price ? transferPrice : undefined;
+}
+
+/**
+ * Parse un monto argentino a número limpio.
+ *   $90.800   → 90800   (punto = separador de miles)
+ *   $89.625,00 → 89625  (puntos = miles, coma = decimal)
  */
 function parseArgentinePrice(raw: string): number | undefined {
   let cleaned = raw.replace(/\s/g, '');
   if (cleaned.includes(',')) {
-    // Has decimal comma: dots are thousands separators, comma is decimal
+    // Tiene coma decimal: los puntos son separadores de miles, la coma es decimal
     cleaned = cleaned.replace(/\./g, '').replace(/,/g, '.');
   } else {
-    // No comma: dots are thousands separators only
+    // Sin coma: los puntos son solo separadores de miles
     cleaned = cleaned.replace(/\./g, '');
   }
   const parsed = parseFloat(cleaned);
@@ -989,12 +1040,16 @@ async function searchStore(
       const html = await response.text();
       const jsonLdProducts = extractJsonLdProducts(html);
 
-      // Extract transfer/contado prices from raw HTML for Bagliore and Oasis Esencias
-      // Matches patterns like "$90.800 pagando con Transferencia" or "$89.625,00 con Transferencia"
-      // The "Transferencia" keyword is required, so "Precio sin impuestos" is implicitly ignored.
-      const transferPrices = store.id === 'bagliore' || store.id === 'oasis'
-        ? extractTransferPricesFromHtml(html)
-        : [];
+      let transferPrice: number | undefined;
+      if (store.id === 'bagliore') {
+        // Bagliore: extraer desde selectores DOM de TiendaNube (.js-payment-discount-*)
+        transferPrice = extractBaglioreTransferPrice(html);
+      } else if (store.id === 'oasis') {
+        // Oasis Esencias: intentar regex en HTML; si no hay y hay precio válido,
+        // calcular 25% off por transferencia
+        const found = extractTransferPricesFromHtml(html);
+        transferPrice = found.length > 0 ? found[0].price : undefined;
+      }
 
       if (jsonLdProducts.length === 0) {
         console.log(`[API Search] ${store.name}: No JSON-LD products found`);
@@ -1002,21 +1057,19 @@ async function searchStore(
         for (const jsonLd of jsonLdProducts) {
           const parsed = parseJsonLdProduct(jsonLd, searchUrl, store.id, store.name);
           if (parsed) {
-            // Match transfer price to this product by nearest position before productUrl in HTML
-            let transferPrice: number | undefined;
-            if (transferPrices.length > 0 && parsed.productUrl) {
-              const urlPos = html.indexOf(parsed.productUrl);
-              if (urlPos !== -1) {
-                // Nearest transfer price occurring before the product URL in the HTML
-                let nearest: { price: number; position: number } | undefined;
-                for (const tp of transferPrices) {
-                  if (tp.position < urlPos && (!nearest || tp.position > nearest.position)) {
-                    nearest = tp;
-                  }
-                }
-                if (nearest) transferPrice = nearest.price;
-              }
+            // Oasis Esencias fallback: calcular 25% off si no se encontró en HTML
+            let productTransferPrice = transferPrice;
+            if (store.id === 'oasis' && (!productTransferPrice || productTransferPrice >= parsed.price)) {
+              productTransferPrice = computeOasisTransferPrice(parsed.price);
             }
+
+            // Guardar transferPrice solo cuando 0 < transferPrice < price
+            const finalTransferPrice =
+              productTransferPrice !== undefined &&
+              productTransferPrice > 0 &&
+              productTransferPrice < parsed.price
+                ? productTransferPrice
+                : undefined;
 
             parsedProducts.push({
               name: parsed.name,
@@ -1027,7 +1080,7 @@ async function searchStore(
               availability: parsed.availability,
               imageUrl: parsed.imageUrl,
               productUrl: parsed.productUrl,
-              transferPrice,
+              transferPrice: finalTransferPrice,
             });
           }
         }

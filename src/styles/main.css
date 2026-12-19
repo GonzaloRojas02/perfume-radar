@@ -1166,7 +1166,7 @@ ul, ol {
 .transfer-price {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #0ea5e9;
+  color: #10b981;
 }
 
 .price-per-ml {
@@ -1390,7 +1390,7 @@ ul, ol {
 
 [data-theme="dark"] .store-manager__legend .btn-icon { color: #22b8f0; }
 
-[data-theme="dark"] .transfer-price { color: #38bdf8; }
+[data-theme="dark"] .transfer-price { color: #34d399; }
 
 /* Price history */
 .perfume-card__history {
