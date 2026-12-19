@@ -61,9 +61,6 @@ export function createPerfumeCard(
     return a.price - b.price;
   });
 
-  const bestPrice = perfume.bestPrice;
-  const stats = perfume.stats;
-
   // Clean fallbacks so optional fields never render as "undefined"
   const concentration = (typeof perfume.concentration === 'string' && perfume.concentration.trim() !== '') ? perfume.concentration : null;
   const genderLabel = (typeof perfume.gender === 'string' && perfume.gender.trim() !== '') ? getGenderLabel(perfume.gender) : null;
@@ -95,25 +92,6 @@ export function createPerfumeCard(
       </header>
 
       ${perfume.family ? `<p class="perfume-card__family">${escapeHtml(perfume.family)}</p>` : ''}
-
-      <!-- Compact price summary (no redundant stats) -->
-      <div class="perfume-card__summary">
-        ${bestPrice ? `
-          <div class="best-price">
-            <span class="best-price__value">${formatPrice(bestPrice.price, bestPrice.currency)}</span>
-            ${bestPrice.pricePerMl ? `<span class="best-price__per-ml">${formatPricePerMl(bestPrice.pricePerMl, bestPrice.currency)}</span>` : ''}
-            <span class="best-price__store" data-store-id="${bestPrice.storeId}" title="${getStoreById(bestPrice.storeId)?.name || bestPrice.storeId}">
-              ${getStoreById(bestPrice.storeId)?.name || bestPrice.storeId}
-            </span>
-          </div>
-        ` : '<span class="no-price">Sin precios</span>'}
-        ${stats && stats.trustedStoreCount > 0 ? `
-          <span class="trust-count" title="Tiendas de confianza con stock">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-            ${stats.trustedStoreCount}
-          </span>
-        ` : ''}
-      </div>
 
       <div class="perfume-card__stores">
         <div class="store-price-list">
@@ -174,19 +152,37 @@ function createStorePriceRow(
 
   return `
     <div class="store-price-row ${isPreferred ? 'preferred' : ''} ${price.availability === 'out_of_stock' ? 'out-of-stock' : ''}" data-store-id="${price.storeId}">
-      <div class="store-info">
-        <div class="store-header">
-          <span class="store-name">${escapeHtml(store.name)}</span>
-          <div class="store-badges">
-            ${isPreferred ? '<span class="badge badge--preferred" title="Tienda preferida">★</span>' : ''}
-            <span class="badge badge--trust ${trustColor}" title="${getTrustLevelLabel(store.trustLevel)}">
-              ${getTrustIcon(store.trustLevel)}
-            </span>
+      <div class="store-price-top">
+        <div class="store-info">
+          <div class="store-header">
+            <span class="store-name">${escapeHtml(store.name)}</span>
+            <div class="store-badges">
+              ${isPreferred ? '<span class="badge badge--preferred" title="Tienda preferida">★</span>' : ''}
+              <span class="badge badge--trust ${trustColor}" title="${getTrustLevelLabel(store.trustLevel)}">
+                ${getTrustIcon(store.trustLevel)}
+              </span>
+            </div>
+          </div>
+          <div class="store-meta">
+            <span class="availability ${availColor}">${getAvailabilityLabel(price.availability)}</span>
+            ${promoBadge}
           </div>
         </div>
-        <div class="store-meta">
-          <span class="availability ${availColor}">${getAvailabilityLabel(price.availability)}</span>
-          ${promoBadge}
+
+        <div class="store-actions">
+          ${onTrustToggle ? `
+            <button class="btn-icon btn-trust-toggle ${isTrusted ? 'active' : ''}" data-store-id="${price.storeId}" title="${isTrusted ? 'Quitar de confianza' : 'Marcar como de confianza'}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            </button>
+          ` : ''}
+          ${onPreferredToggle ? `
+            <button class="btn-icon btn-preferred-toggle ${isPreferred ? 'active' : ''}" data-store-id="${price.storeId}" title="${isPreferred ? 'Quitar como preferida' : 'Marcar como preferida'}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+            </button>
+          ` : ''}
+          <a href="${price.productUrl}" target="_blank" rel="noopener noreferrer" class="btn-icon btn-visit" title="Ver en tienda">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </a>
         </div>
       </div>
 
@@ -195,22 +191,6 @@ function createStorePriceRow(
         <span class="current-price">${formatPrice(price.price, price.currency)}</span>
         ${price.transferPrice !== undefined && price.transferPrice < price.price ? `<span class="transfer-price">Transferencia: ${formatPrice(price.transferPrice, price.currency)}</span>` : ''}
         ${price.pricePerMl ? `<span class="price-per-ml">${formatPricePerMl(price.pricePerMl, price.currency)}</span>` : ''}
-      </div>
-
-      <div class="store-actions">
-        ${onTrustToggle ? `
-          <button class="btn-icon btn-trust-toggle ${isTrusted ? 'active' : ''}" data-store-id="${price.storeId}" title="${isTrusted ? 'Quitar de confianza' : 'Marcar como de confianza'}">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-          </button>
-        ` : ''}
-        ${onPreferredToggle ? `
-          <button class="btn-icon btn-preferred-toggle ${isPreferred ? 'active' : ''}" data-store-id="${price.storeId}" title="${isPreferred ? 'Quitar como preferida' : 'Marcar como preferida'}">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-          </button>
-        ` : ''}
-        <a href="${price.productUrl}" target="_blank" rel="noopener noreferrer" class="btn-icon btn-visit" title="Ver en tienda">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-        </a>
       </div>
     </div>
   `;

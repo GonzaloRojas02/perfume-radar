@@ -995,72 +995,6 @@ ul, ol {
   line-height: 1.4;
 }
 
-/* Compact price summary (replaces redundant best-price + stats blocks) */
-.perfume-card__summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 0;
-  margin-bottom: 0.5rem;
-  border-top: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.best-price {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex: 1;
-  min-width: 0;
-}
-
-.best-price__value {
-  font-size: 1.125rem;
-  font-weight: 700;
-  color: var(--color-text);
-  white-space: nowrap;
-}
-
-.best-price__per-ml {
-  font-size: 0.75rem;
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-}
-
-.best-price__store {
-  font-size: 0.75rem;
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 120px;
-}
-
-.no-price {
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-}
-
-.trust-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #10b981;
-  background-color: rgba(16, 185, 129, 0.12);
-  padding: 0.125rem 0.5rem;
-  border-radius: var(--radius-full);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-[data-theme="dark"] .trust-count {
-  background-color: rgba(22, 185, 121, 0.15);
-  color: #16b979;
-}
-
 /* Store price list - flex column to push actions to bottom */
 .perfume-card__stores {
   flex: 1;
@@ -1081,15 +1015,16 @@ ul, ol {
 
 /* Store price row */
 .store-price-row {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 0.75rem;
-  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
   padding: 0.5rem 0.625rem;
   background-color: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
+  min-width: 0;
+  overflow: hidden;
 }
 
 .store-price-row:hover {
@@ -1105,27 +1040,42 @@ ul, ol {
   opacity: 0.7;
 }
 
-.store-info {
+/* Fila superior: tienda + badges a la izquierda, acciones a la derecha */
+.store-price-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.perfume-card .store-info {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
   min-width: 0;
+  flex: 1;
+  overflow: hidden;
 }
 
-.store-header {
+.perfume-card .store-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  min-width: 0;
+  overflow: hidden;
 }
 
-.store-name {
+.perfume-card .store-name {
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--color-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .store-badges {
@@ -1140,6 +1090,7 @@ ul, ol {
   align-items: center;
   gap: 0.375rem;
   font-size: 0.6875rem;
+  flex-wrap: wrap;
 }
 
 .store-price {
@@ -1148,7 +1099,8 @@ ul, ol {
   flex-direction: column;
   gap: 0.125rem;
   text-align: right;
-  min-width: 90px;
+  min-width: 0;
+  flex-shrink: 0;
 }
 
 .original-price {
@@ -1161,17 +1113,32 @@ ul, ol {
   font-size: 1rem;
   font-weight: 700;
   color: var(--color-text);
+  white-space: nowrap;
 }
 
 .transfer-price {
   font-size: 0.75rem;
   font-weight: 600;
   color: #10b981;
+  white-space: nowrap;
 }
 
 .price-per-ml {
   font-size: 0.6875rem;
   color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+/* Evita desbordamiento de precios en grillas angostas */
+.store-price {
+  max-width: 100%;
+}
+
+.current-price,
+.transfer-price,
+.price-per-ml,
+.original-price {
+  overflow-wrap: normal;
 }
 
 .store-actions {
