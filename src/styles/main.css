@@ -1,5 +1,5 @@
 /**
- * Perfume Price Tracker - Main Styles
+ * Perfume Radar - Main Styles
  */
 
 /* ============================================
@@ -180,6 +180,13 @@ ul, ol {
 
 .header__logo svg {
   color: var(--color-primary);
+}
+
+.header__logo-img {
+  height: 32px;
+  width: auto;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 /* Search box */
