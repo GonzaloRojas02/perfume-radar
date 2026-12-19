@@ -154,18 +154,12 @@ function createStorePriceRow(
     <div class="store-price-row ${isPreferred ? 'preferred' : ''} ${price.availability === 'out_of_stock' ? 'out-of-stock' : ''}" data-store-id="${price.storeId}">
       <div class="store-price-top">
         <div class="store-info">
-          <div class="store-header">
-            <span class="store-name">${escapeHtml(store.name)}</span>
-            <div class="store-badges">
-              ${isPreferred ? '<span class="badge badge--preferred" title="Tienda preferida">★</span>' : ''}
-              <span class="badge badge--trust ${trustColor}" title="${getTrustLevelLabel(store.trustLevel)}">
-                ${getTrustIcon(store.trustLevel)}
-              </span>
-            </div>
-          </div>
-          <div class="store-meta">
-            <span class="availability ${availColor}">${getAvailabilityLabel(price.availability)}</span>
-            ${promoBadge}
+          <span class="store-name">${escapeHtml(store.name)}</span>
+          <div class="store-badges">
+            ${isPreferred ? '<span class="badge badge--preferred" title="Tienda preferida">★</span>' : ''}
+            <span class="badge badge--trust ${trustColor}" title="${getTrustLevelLabel(store.trustLevel)}">
+              ${getTrustIcon(store.trustLevel)}
+            </span>
           </div>
         </div>
 
@@ -186,11 +180,18 @@ function createStorePriceRow(
         </div>
       </div>
 
-      <div class="store-price">
-        ${originalPriceHtml}
-        <span class="current-price">${formatPrice(price.price, price.currency)}</span>
-        ${price.transferPrice !== undefined && price.transferPrice < price.price ? `<span class="transfer-price">Transferencia: ${formatPrice(price.transferPrice, price.currency)}</span>` : ''}
-        ${price.pricePerMl ? `<span class="price-per-ml">${formatPricePerMl(price.pricePerMl, price.currency)}</span>` : ''}
+      <div class="store-price-bottom">
+        <div class="store-meta">
+          <span class="availability ${availColor}">${getAvailabilityLabel(price.availability)}</span>
+          ${promoBadge}
+          ${price.pricePerMl ? `<span class="price-per-ml">${formatPricePerMl(price.pricePerMl, price.currency)}</span>` : ''}
+        </div>
+
+        <div class="store-price">
+          ${originalPriceHtml}
+          <span class="current-price">${formatPrice(price.price, price.currency)}</span>
+          ${price.transferPrice !== undefined && price.transferPrice < price.price ? `<span class="transfer-price">Transferencia: ${formatPrice(price.transferPrice, price.currency)}</span>` : ''}
+        </div>
       </div>
     </div>
   `;
