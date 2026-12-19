@@ -665,6 +665,27 @@ function isInStockAvailability(availability: Availability): boolean {
   return availability === 'in_stock' || availability === 'limited';
 }
 
+/**
+ * Whether an offer is explicitly out of stock.
+ * Treats undefined/null/empty availability as NOT out of stock (unknown -> show)
+ * so offers without availability data aren't hidden when "Solo en stock" is off,
+ * and only explicit out-of-stock values are excluded when it's on.
+ */
+function isOutOfStock(availability: Availability | undefined): boolean {
+  if (availability === undefined || availability === null) return false;
+  const value = String(availability).toLowerCase().trim();
+  if (value === '') return false;
+  return (
+    value === 'out_of_stock' ||
+    value === 'out-of-stock' ||
+    value === 'agotado' ||
+    value === 'false' ||
+    value === 'no' ||
+    value === 'sold out' ||
+    value === 'unavailable'
+  );
+}
+
 /** Whether an offer has a real discount (originalPrice > price, discount > 0, or isPromotion) */
 function hasRealDiscount(price: PriceEntry): boolean {
   if (price.isPromotion) return true;
@@ -690,11 +711,13 @@ function applyNewFiltersToPerfumes(filtered: PerfumeWithPrices[]): PerfumeWithPr
 
   // Solo en stock: ocultar ofertas sin stock; si la tarjeta se queda sin
   // ofertas visibles en stock, ocultarla
+  // Handle undefined/empty availability: treat as in-stock when filter is off.
+  // When filter is on, only exclude explicit out-of-stock values.
   if (soloEnStock) {
     result = result
       .map(perfume => ({
         ...perfume,
-        prices: perfume.prices.filter(p => isInStockAvailability(p.availability)),
+        prices: perfume.prices.filter(p => isOutOfStock(p.availability) !== true),
       }))
       .filter(perfume => perfume.prices.length > 0);
   }
@@ -737,13 +760,22 @@ function applyFilterAndRender(results: PerfumeWithPrices[], query: string): void
 
   // Apply store visibility filter (hide prices from hidden stores)
   // Fail-open: show store unless explicitly hidden (visibleStoreIds[storeId] !== false)
+  // Normalize storeId comparison (lowercase/trim) so 'Parfumerie' matches 'parfumerie'
   const visibleStoreIds = userPrefs.visibleStoreIds ?? [];
-  const isStoreVisible = (storeId: string) => visibleStoreIds.length === 0 || visibleStoreIds.includes(storeId);
+  const isStoreVisible = (storeId: string) =>
+    visibleStoreIds.length === 0 ||
+    visibleStoreIds.some(id => id.toLowerCase().trim() === storeId.toLowerCase().trim());
 
-  filtered = filtered.map(perfume => ({
-    ...perfume,
-    prices: perfume.prices.filter(p => isStoreVisible(p.storeId))
-  })).filter(perfume => perfume.prices.length > 0);
+  // Create new copies (don't mutate original arrays) so toggling filters
+  // off/on re-shows items without data loss
+  filtered = filtered
+    .map(perfume => ({
+      ...perfume,
+      prices: perfume.prices
+        .filter(p => isStoreVisible(p.storeId))
+        .map(p => ({ ...p, storeId: p.storeId.toLowerCase().trim() })),
+    }))
+    .filter(perfume => perfume.prices.length > 0);
 
   // Check if all stores are hidden (no prices left after filtering)
   if (filtered.length === 0 && results.length > 0) {
