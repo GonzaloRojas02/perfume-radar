@@ -16,8 +16,8 @@ import { isDecantItem, isPerfumeOnly, loadUserPreferences, saveUserPreferences, 
 
 /** Python backend URL for Parfumerie search (configured via VITE_PYTHON_API_URL env var) */
 const PYTHON_API_URL = import.meta.env.VITE_PYTHON_API_URL || 'https://perfume-radar-api-xe9k.onrender.com';
-/** Timeout for Python backend requests (increased to 30s to accommodate Parfumerie scraping latency + cold starts on Render) */
-const PYTHON_API_TIMEOUT_MS = 30000;
+/** Timeout for Python backend requests (reduced from 30s to 10s: Parfumerie/Render está devolviendo respuestas vacías tras ~18s y no debe bloquear el render cuando Vercel ya trae resultados) */
+const PYTHON_API_TIMEOUT_MS = 10000;
 /** Timeout for Vercel serverless search requests (evita que una función lenta bloquee al cliente 27s+) */
 const VERCEL_API_TIMEOUT_MS = 10000;
 
@@ -453,7 +453,21 @@ async function fetchPythonSearch(query: string, signal?: AbortSignal): Promise<L
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
 
-    return response.json() as Promise<LiveSearchResponse>;
+    // Clonamos la respuesta para poder leer el cuerpo dos veces: una para diagnóstico
+    // (solo en dev) y otra para parsear el JSON. Esto nos permite ver exactamente qué
+    // devuelve Parfumerie cuando la respuesta trae 202 B / 0 resultados.
+    const responseClone = response.clone();
+    const data = await response.json() as LiveSearchResponse;
+
+    if (import.meta.env.DEV) {
+      let bodyPreview: string | null = null;
+      try {
+        bodyPreview = await responseClone.text();
+      } catch { /* ignore */ }
+      console.log(`[Python/Parfumerie] q="${query}" -> ${data?.results?.length ?? 0} resultados, cuerpo (preview): ${bodyPreview?.slice(0, 300) || '(sin cuerpo legible)'}`);
+    }
+
+    return data;
   } finally {
     clearTimeout(timeoutId);
   }
