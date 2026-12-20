@@ -68,7 +68,7 @@ export const sampleStores: Store[] = [
   {
     id: 'pigmento',
     name: 'Pigmento',
-    baseUrl: 'https://www.pigmento.com.ar',
+    baseUrl: 'https://www.perfumeriaspigmento.com.ar',
     trustLevel: 'trusted',
     isActive: true,
     country: 'AR',

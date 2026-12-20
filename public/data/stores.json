@@ -45,6 +45,17 @@
       "currency": "ARS",
       "createdAt": "2026-12-18T00:00:00Z",
       "updatedAt": "2026-12-18T00:00:00Z"
+    },
+    {
+      "id": "pigmento",
+      "name": "Pigmento",
+      "baseUrl": "https://www.perfumeriaspigmento.com.ar",
+      "trustLevel": "trusted",
+      "isActive": true,
+      "country": "AR",
+      "currency": "ARS",
+      "createdAt": "2026-12-20T00:00:00Z",
+      "updatedAt": "2026-12-20T00:00:00Z"
     }
   ]
 }

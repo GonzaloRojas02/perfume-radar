@@ -356,16 +356,25 @@ const STORE_CONFIGS: StoreConfig[] = [
   {
     id: 'pigmento',
     name: 'Pigmento',
-    baseUrl: 'https://www.pigmento.com.ar',
-    platform: 'tiendanube',
-    searchUrl: 'https://www.pigmento.com.ar/search?q={query}',
-    timeoutMs: 4500,
+    baseUrl: 'https://www.perfumeriaspigmento.com.ar',
+    platform: 'vtex',
+    // Use VTEX public catalog API
+    searchUrl: 'https://www.perfumeriaspigmento.com.ar/api/catalog_system/pub/products/search?ft={query}',
+    timeoutMs: 8000,
     headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36',
+      'Accept': 'application/json, text/plain, */*',
       'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Accept-Encoding': 'gzip, deflate, br, zstd',
       'Cache-Control': 'no-cache',
       'Pragma': 'no-cache',
+      'Referer': 'https://www.perfumeriaspigmento.com.ar/',
+      'Sec-CH-UA': '"Not)A;Brand";v="99", "Google Chrome";v="127", "Chromium";v="127"',
+      'Sec-CH-UA-Mobile': '?0',
+      'Sec-CH-UA-Platform': '"Windows"',
+      'Sec-Fetch-Dest': 'empty',
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Site': 'same-origin',
     },
   },
   {
@@ -386,7 +395,7 @@ const STORE_CONFIGS: StoreConfig[] = [
 ];
 
 // Active stores to query (add more as they're verified)
-const ACTIVE_STORES: StoreId[] = ['bagliore', 'juleriaque', 'rouge', 'oasis'];
+const ACTIVE_STORES: StoreId[] = ['bagliore', 'juleriaque', 'rouge', 'oasis', 'pigmento'];
 
 /** Timeout global para toda la búsqueda (evita que una tienda lenta bloquee la función 27s+) */
 const API_TOTAL_TIMEOUT_MS = 9000;
