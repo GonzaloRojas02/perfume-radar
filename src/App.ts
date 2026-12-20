@@ -8,7 +8,7 @@ import { defaultUserPreferences } from './data/sample-data';
 import { createPerfumeCard } from './components/PerfumeCard';
 import { createFilterPanel } from './components/FilterPanel';
 import { createStoreManager } from './components/StoreManager';
-import { isDecantItem, isPerfumeOnly, loadUserPreferences, saveUserPreferences } from './utils/helpers';
+import { isDecantItem, isPerfumeOnly, loadUserPreferences, saveUserPreferences, toggleStoreTrust, toggleStorePreferred } from './utils/helpers';
 
 // ============================================
 // ENVIRONMENT CONFIGURATION
@@ -982,19 +982,22 @@ function showLoading(show: boolean): void {
 function handleStoreTrustToggle(storeId: string): void {
   userPrefs = toggleStoreTrust(userPrefs, storeId);
   saveUserPreferences(userPrefs);
-  // Re-render current results
-  const searchInput = filterPanelContainer.querySelector('#filter-query') as HTMLInputElement;
-  if (searchInput?.value?.trim()) {
-    handleSearch(searchInput.value.trim());
+  // Refresh the "Mis tiendas" panel so its buttons mirror the new state
+  storeManager?.refresh(userPrefs);
+  // Re-apply filters without re-fetching, preserving visibility semantics
+  if (lastSearchQuery && lastSearchResults.length > 0) {
+    applyFilterAndRender(lastSearchResults, lastSearchQuery);
   }
 }
 
 function handleStorePreferredToggle(storeId: string): void {
   userPrefs = toggleStorePreferred(userPrefs, storeId);
   saveUserPreferences(userPrefs);
-  const searchInput = filterPanelContainer.querySelector('#filter-query') as HTMLInputElement;
-  if (searchInput?.value?.trim()) {
-    handleSearch(searchInput.value.trim());
+  // Refresh the "Mis tiendas" panel so its buttons mirror the new state
+  storeManager?.refresh(userPrefs);
+  // Re-apply filters without re-fetching, preserving visibility semantics
+  if (lastSearchQuery && lastSearchResults.length > 0) {
+    applyFilterAndRender(lastSearchResults, lastSearchQuery);
   }
 }
 
@@ -1051,27 +1054,6 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e)
 // ============================================
 // HELPERS
 // ============================================
-
-function toggleStoreTrust(prefs: UserPreferences, storeId: string): UserPreferences {
-  const trusted = prefs.trustedStoreIds.includes(storeId);
-  return {
-    ...prefs,
-    trustedStoreIds: trusted
-      ? prefs.trustedStoreIds.filter(id => id !== storeId)
-      : [...prefs.trustedStoreIds, storeId],
-  };
-}
-
-function toggleStorePreferred(prefs: UserPreferences, storeId: string): UserPreferences {
-  const preferred = prefs.preferredStoreIds.includes(storeId);
-  return {
-    ...prefs,
-    preferredStoreIds: preferred
-      ? prefs.preferredStoreIds.filter(id => id !== storeId)
-      : [...prefs.preferredStoreIds, storeId],
-  };
-}
-
 
 function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices {
   const availabilityMap: Record<string, Availability> = {

@@ -139,7 +139,6 @@ function createStorePriceRow(
 
   const isTrusted = trustedStoreIds.includes(price.storeId);
   const isPreferred = preferredStoreIds.includes(price.storeId);
-  const trustColor = getTrustLevelColor(store.trustLevel);
   const availColor = getAvailabilityColor(price.availability);
 
   const promoBadge = price.isPromotion && price.originalPrice
@@ -155,22 +154,16 @@ function createStorePriceRow(
       <div class="store-price-top">
         <div class="store-info">
           <span class="store-name">${escapeHtml(store.name)}</span>
-          <div class="store-badges">
-            ${isPreferred ? '<span class="badge badge--preferred" title="Tienda preferida">★</span>' : ''}
-            <span class="badge badge--trust ${trustColor}" title="${getTrustLevelLabel(store.trustLevel)}">
-              ${getTrustIcon(store.trustLevel)}
-            </span>
-          </div>
         </div>
 
         <div class="store-actions">
           ${onTrustToggle ? `
-            <button class="btn-icon btn-trust-toggle ${isTrusted ? 'active' : ''}" data-store-id="${price.storeId}" title="${isTrusted ? 'Quitar de confianza' : 'Marcar como de confianza'}">
+            <button type="button" class="btn-icon btn-trust-toggle ${isTrusted ? 'active' : ''}" data-store-id="${price.storeId}" aria-pressed="${isTrusted}" aria-label="${isTrusted ? 'Quitar de confianza' : 'Marcar como de confianza'}" title="${isTrusted ? 'Quitar de confianza' : 'Marcar como de confianza'}">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
             </button>
           ` : ''}
           ${onPreferredToggle ? `
-            <button class="btn-icon btn-preferred-toggle ${isPreferred ? 'active' : ''}" data-store-id="${price.storeId}" title="${isPreferred ? 'Quitar como preferida' : 'Marcar como preferida'}">
+            <button type="button" class="btn-icon btn-preferred-toggle ${isPreferred ? 'active' : ''}" data-store-id="${price.storeId}" aria-pressed="${isPreferred}" aria-label="${isPreferred ? 'Quitar como preferida' : 'Marcar como preferida'}" title="${isPreferred ? 'Quitar como preferida' : 'Marcar como preferida'}">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
             </button>
           ` : ''}

@@ -1342,6 +1342,17 @@ ul, ol {
 .btn-preferred-toggle.active { color: #eab308; }
 .btn-preferred-toggle.active:hover { color: #f59e0b; }
 
+/* Tarjetas de perfume — feedback hover y focus de los botones de confianza/favorita */
+.btn-trust-toggle:not(.active):hover,
+.btn-trust-toggle.active:hover { color: #10b981; }
+.btn-preferred-toggle:not(.active):hover,
+.btn-preferred-toggle.active:hover { color: #eab308; }
+.btn-trust-toggle:focus-visible,
+.btn-preferred-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 /* Leyenda de Mis tiendas — ícono Mostrar Sí/No en celeste brillante */
 .store-manager__legend .btn-icon { color: #0ea5e9; }
 
