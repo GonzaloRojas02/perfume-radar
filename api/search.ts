@@ -628,18 +628,24 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
     // Priority 3: Extract from HTML product cards (with .webp images and names)
     if (parsedProducts.length === 0) {
       // Find all product cards - they have class="bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-2xl..."
-      // and contain alt text with "EDP" or price patterns
-      const productCardRegex = /<article[^>]*>\s*<img[^>]*alt="([^"]*edp[^"]*)"[^>]*src="([^"]*\.webp)"[^>]*>\s*<\/article>/gi;
-      let cardMatch;
-      while ((cardMatch = productCardRegex.exec(html)) !== null) {
-        const name = cardMatch[1];
-        const imageUrl = cardMatch[2];
+      // and contain alt text with "EDP" or price patterns. The img tag attributes may appear in any
+      // order (e.g. src before alt), so we match the img tag and extract alt/src independently.
+      const imgTagRegex = /<img\s+([^>]*?)>/gi;
+      let imgMatch;
+      while ((imgMatch = imgTagRegex.exec(html)) !== null) {
+        const attrs = imgMatch[1];
+        const altMatch = attrs.match(/alt="([^"]*edp[^"]*)"/i);
+        const srcMatch = attrs.match(/src="([^"]*\.webp)"/i);
+        if (!altMatch || !srcMatch) continue;
 
-        // Extract price near this card - search in a reasonable context window
-        const cardStart = cardMatch.index;
-        const cardContext = html.slice(cardStart, Math.min(html.length, cardStart + 1000));
+        const name = altMatch[1];
+        const imageUrl = srcMatch[1];
+
+        // Extract price near this card - search in a reasonable context window after the img tag
+        const cardStart = imgMatch.index;
+        const cardContext = html.slice(cardStart, Math.min(html.length, cardStart + 8000));
         const priceMatch = cardContext.match(/\$[\d\.\,]{3,}/);
-        const price = priceMatch ? parseArgentinePrice(priceMatch[0]) : undefined;
+        const price = priceMatch ? parseArgentinePrice(priceMatch[0].replace('$', '')) : undefined;
 
         if (name && price !== undefined) {
           parsedProducts.push({
@@ -677,7 +683,7 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
           const priceInContext = afterContext.match(/\$[\d\.\,]{3,}/);
           if (priceInContext && !usedPrices.has(priceInContext[0])) {
             usedPrices.add(priceInContext[0]);
-            const price = parseArgentinePrice(priceInContext[1]);
+            const price = parseArgentinePrice(priceInContext[0].replace('$', ''));
             if (price !== undefined) {
               parsedProducts.push({
                 name,
@@ -1460,6 +1466,11 @@ async function searchStore(
       const magneticResult = await searchMagnetic(query, signal);
       if (magneticResult.error) {
         errors.push(magneticResult.error);
+      }
+      // Trace empty results cleanly: a successful fetch with 0 products is still a failure,
+      // so magnetic appears in storesFailed with a clear error instead of being a "ghost store".
+      if (!magneticResult.error && magneticResult.results.length === 0) {
+        errors.push(`Magnetic no devolvió productos para "${query}"`);
       }
       return { results: magneticResult.results, error: errors.join('; ') || undefined };
     }
