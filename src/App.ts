@@ -18,6 +18,8 @@ import { isDecantItem, isPerfumeOnly, loadUserPreferences, saveUserPreferences, 
 const PYTHON_API_URL = import.meta.env.VITE_PYTHON_API_URL || 'https://perfume-radar-api-xe9k.onrender.com';
 /** Timeout for Python backend requests (increased to 30s to accommodate Parfumerie scraping latency + cold starts on Render) */
 const PYTHON_API_TIMEOUT_MS = 30000;
+/** Timeout for Vercel serverless search requests (evita que una función lenta bloquee al cliente 27s+) */
+const VERCEL_API_TIMEOUT_MS = 10000;
 
 // ============================================
 // STATE
@@ -48,6 +50,7 @@ let priceMax = '';
 // Race condition protection: incremental request ID + AbortController
 let searchRequestId = 0;
 let currentAbortController: AbortController | null = null;
+let currentSearchQuery = '';
 
 // Store manager reference for refresh
 let storeManager: HTMLElement & { refresh: (prefs: UserPreferences) => void } | null = null;
@@ -246,6 +249,15 @@ async function handleSearch(query: string): Promise<void> {
     return;
   }
 
+  const normalizedQuery = query.trim().toLowerCase();
+
+  // Duplicate-request guard: si ya hay una búsqueda en curso con la misma consulta,
+  // no lanzamos una segunda request (evita duplicados en DevTools y sobrescritura de resultados).
+  if (currentAbortController && currentSearchQuery === normalizedQuery) {
+    console.log(`[Search] Búsqueda duplicada ignorada para "${normalizedQuery}" (ya en curso)`);
+    return;
+  }
+
   // Increment request ID for race condition protection
   const thisRequestId = ++searchRequestId;
 
@@ -255,6 +267,7 @@ async function handleSearch(query: string): Promise<void> {
   }
   currentAbortController = new AbortController();
   const signal = currentAbortController.signal;
+  currentSearchQuery = normalizedQuery;
 
   try {
     showLoading(true);
@@ -373,6 +386,8 @@ async function handleSearch(query: string): Promise<void> {
     // Only hide loading if this is still the current request
     if (thisRequestId === searchRequestId) {
       showLoading(false);
+      // Liberar la consulta "en curso" para permitir nuevas búsquedas del mismo término
+      currentSearchQuery = '';
     }
   }
 }
@@ -381,11 +396,31 @@ async function handleSearch(query: string): Promise<void> {
  * Fetch search results from Vercel Serverless Function
  */
 async function fetchVercelSearch(query: string, signal?: AbortSignal): Promise<LiveSearchResponse | null> {
-  const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+  // Combinar el signal externo (race condition) con un timeout explícito para que
+  // una respuesta lenta nunca bloquee al cliente ~27s (sin este timeout depende solo
+  // del límite de la función serverless de Vercel).
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), VERCEL_API_TIMEOUT_MS);
+
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
   }
-  return response.json() as Promise<LiveSearchResponse>;
+
+  try {
+    const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+    return response.json() as Promise<LiveSearchResponse>;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 /**

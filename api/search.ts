@@ -413,6 +413,9 @@ const STORE_CONFIGS: StoreConfig[] = [
 // Active stores to query (add more as they're verified)
 const ACTIVE_STORES: StoreId[] = ['bagliore', 'parfumerie', 'juleriaque', 'rouge', 'oasis'];
 
+/** Timeout global para toda la búsqueda (evita que una tienda lenta bloquee la función 27s+) */
+const API_TOTAL_TIMEOUT_MS = 9000;
+
 // ============================================
 // JSON-LD EXTRACTION (shared logic for Tiendanube)
 // ============================================
@@ -1010,10 +1013,14 @@ function parseJsonLdProduct(
 // FETCH WITH TIMEOUT (native AbortSignal.timeout)
 // ============================================
 
-async function fetchWithTimeout(url: string, timeoutMs: number, headers: Record<string, string>): Promise<Response> {
+async function fetchWithTimeout(url: string, timeoutMs: number, headers: Record<string, string>, signal?: AbortSignal): Promise<Response> {
+  // Combinar el signal externo (timeout global de la función) con el timeout por tienda
+  const signals: AbortSignal[] = [AbortSignal.timeout(timeoutMs)];
+  if (signal) signals.push(signal);
+  const combined = AbortSignal.any(signals);
   const response = await fetch(url, {
     headers,
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: combined,
   });
   return response;
 }
@@ -1024,7 +1031,8 @@ async function fetchWithTimeout(url: string, timeoutMs: number, headers: Record<
 
 async function searchStore(
   store: StoreConfig,
-  query: string
+  query: string,
+  signal?: AbortSignal
 ): Promise<{ results: LiveSearchResult[]; error?: string }> {
   const startTime = Date.now();
   const errors: string[] = [];
@@ -1036,7 +1044,7 @@ async function searchStore(
 
   try {
     console.log(`[API Search] ${store.name} searching: ${searchUrl}`);
-    const response = await fetchWithTimeout(searchUrl, store.timeoutMs, store.headers);
+    const response = await fetchWithTimeout(searchUrl, store.timeoutMs, store.headers, signal);
 
     console.log(`[API Search] ${store.name} response status: ${response.status} ${response.statusText}`);
 
@@ -1195,7 +1203,7 @@ async function searchStore(
 // MULTI-STORE PARALLEL SEARCH
 // ============================================
 
-async function searchAllStores(query: string): Promise<LiveSearchResponse> {
+async function searchAllStores(query: string, signal?: AbortSignal): Promise<LiveSearchResponse> {
   const startTime = Date.now();
 
   // Get active store configs
@@ -1217,7 +1225,7 @@ async function searchAllStores(query: string): Promise<LiveSearchResponse> {
 
   // Query all stores in parallel with Promise.allSettled
   const storePromises = activeConfigs.map(config =>
-    searchStore(config, query).then(
+    searchStore(config, query, signal).then(
       ({ results, error }) => ({ storeId: config.id, results, error }),
       (err) => ({ storeId: config.id, results: [] as LiveSearchResult[], error: String(err) })
     )
@@ -1327,8 +1335,22 @@ export default async function handler(
   }
 
   try {
-    // Search all active stores in parallel
-    const result = await searchAllStores(query);
+    // Search all active stores in parallel, con timeout global para evitar que la
+    // función se quede colgada (ej. tienda lenta o cold start) más de ~9s.
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), API_TOTAL_TIMEOUT_MS);
+
+    let result: LiveSearchResponse;
+    try {
+      result = await searchAllStores(query, controller.signal);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    // Log de diagnóstico solo en entorno no producción (Vercel dev / preview)
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`[API Search] q="${query}" -> ${result.results.length} resultados en ${result.durationMs}ms, tiendas: ${JSON.stringify(result.storesSucceeded)} ok, ${JSON.stringify(result.storesFailed)} falló, errores: ${JSON.stringify(result.errors)}`);
+    }
 
     // Always return HTTP 200 (never 500) - response body contains success/error info
     res.status(200).json(result);
