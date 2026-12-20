@@ -538,7 +538,16 @@ function extractBaglioreTransferPrice(html: string): number | undefined {
     if (dataAttrMatch) {
       const cents = parseInt(dataAttrMatch[1], 10);
       const price = Math.round(cents / 100);
-      if (price > 0) return price;
+      if (price > 0) {
+        if (process.env.NODE_ENV !== 'production') {
+          console.log('[TransferPrice Diagnostic] Bagliore DOM (data attr)', {
+            dataPriceRaw: dataAttrMatch[1],
+            parsedTransferPrice: price,
+            method: 'dom',
+          });
+        }
+        return price;
+      }
     }
 
     // Intentar texto del elemento .js-payment-discount-price-product
@@ -548,7 +557,16 @@ function extractBaglioreTransferPrice(html: string): number | undefined {
       const amountMatch = priceText.match(/\$\s*([\d]{1,3}(?:\.\d{3})*(?:,\d{1,2})?)/);
       if (amountMatch) {
         const parsed = parseArgentinePrice(amountMatch[1]);
-        if (parsed !== undefined && parsed > 0) return parsed;
+        if (parsed !== undefined && parsed > 0) {
+          if (process.env.NODE_ENV !== 'production') {
+            console.log('[TransferPrice Diagnostic] Bagliore DOM (text fallback)', {
+              rawTransferText: priceText,
+              parsedTransferPrice: parsed,
+              method: 'dom',
+            });
+          }
+          return parsed;
+        }
       }
     }
   }
@@ -566,6 +584,13 @@ function extractTransferPricesFromHtml(html: string): TransferPriceMatch[] {
   while ((match = regex.exec(html)) !== null) {
     const price = parseArgentinePrice(match[1]);
     if (price !== undefined) {
+      if (process.env.NODE_ENV !== 'production') {
+        console.log('[TransferPrice Diagnostic] Oasis HTML regex', {
+          rawTransferText: match[0],
+          parsedTransferPrice: price,
+          method: 'dom',
+        });
+      }
       matches.push({ price, position: match.index });
     }
   }
@@ -1059,8 +1084,14 @@ async function searchStore(
           if (parsed) {
             // Oasis Esencias fallback: calcular 25% off si no se encontró en HTML
             let productTransferPrice = transferPrice;
-            if (store.id === 'oasis' && (!productTransferPrice || productTransferPrice >= parsed.price)) {
-              productTransferPrice = computeOasisTransferPrice(parsed.price);
+            let method: 'dom' | 'fallback' = 'dom';
+            if (store.id === 'oasis') {
+              if (!productTransferPrice || productTransferPrice >= parsed.price) {
+                productTransferPrice = computeOasisTransferPrice(parsed.price);
+                method = 'fallback';
+              }
+            } else if (store.id === 'bagliore' && !productTransferPrice) {
+              method = 'fallback';
             }
 
             // Guardar transferPrice solo cuando 0 < transferPrice < price
@@ -1070,6 +1101,19 @@ async function searchStore(
               productTransferPrice < parsed.price
                 ? productTransferPrice
                 : undefined;
+
+            if (process.env.NODE_ENV !== 'production' && (store.id === 'bagliore' || store.id === 'oasis')) {
+              console.log('[TransferPrice Diagnostic] product', {
+                sku: jsonLd.sku,
+                url: parsed.productUrl,
+                rawPrice: parsed.price,
+                rawTransferText: store.id === 'oasis' ? (extractTransferPricesFromHtml(html).length > 0 ? 'regex-matched' : 'none') : undefined,
+                dataPriceRaw: undefined,
+                parsedTransferPrice: finalTransferPrice,
+                method,
+                store: store.name,
+              });
+            }
 
             parsedProducts.push({
               name: parsed.name,
