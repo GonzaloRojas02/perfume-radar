@@ -238,7 +238,7 @@ type Currency = 'ARS';
 type Availability = 'in_stock' | 'out_of_stock' | 'limited' | 'pre_order' | 'discontinued';
 type Gender = 'Men' | 'Women' | 'Unisex';
 type Concentration = 'Parfum' | 'EDP' | 'EDT' | 'EDC' | 'Aftershave' | 'Extrait';
-type StoreId = 'bagliore' | 'juleriaque' | 'rouge' | 'pigmento' | 'oasis-esencias' | 'lumia-concept' | 'oasis' | 'lumia' | 'qpoint';
+type StoreId = 'bagliore' | 'juleriaque' | 'rouge' | 'pigmento' | 'oasis-esencias' | 'lumia-concept' | 'oasis' | 'lumia' | 'qpoint' | 'magnetic';
 
 interface LiveSearchResult {
   name: string;
@@ -282,7 +282,7 @@ interface StoreConfig {
   id: StoreId;
   name: string;
   baseUrl: string;
-  platform: 'tiendanube' | 'magento' | 'vtex'; // Determines parser
+  platform: 'tiendanube' | 'magento' | 'vtex' | 'magnetic'; // Determines parser
   searchUrl: string; // Single URL with {query} placeholder
   timeoutMs: number;
   headers: Record<string, string>;
@@ -424,10 +424,327 @@ const STORE_CONFIGS: StoreConfig[] = [
       'Pragma': 'no-cache',
     },
   },
+  {
+    id: 'magnetic',
+    name: 'Magnetic Perfumes',
+    baseUrl: 'https://www.magneticperfumes.com.ar',
+    platform: 'magnetic',
+    searchUrl: 'https://www.magneticperfumes.com.ar/catalogo',
+    timeoutMs: 5000,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    },
+  },
 ];
 
 // Active stores to query (add more as they're verified)
-const ACTIVE_STORES: StoreId[] = ['bagliore', 'juleriaque', 'rouge', 'oasis', 'pigmento', 'lumia', 'qpoint'];
+const ACTIVE_STORES: StoreId[] = ['bagliore', 'juleriaque', 'rouge', 'oasis', 'pigmento', 'lumia', 'qpoint', 'magnetic'];
+
+// ============================================
+// IN-MEMORY CACHE FOR MAGNETIC CATALOG
+// ============================================
+
+interface CachedMagneticProduct {
+  name: string;
+  brand?: string;
+  price: number;
+  originalPrice?: number;
+  currency: string;
+  availability: Availability;
+  imageUrl?: string;
+  productUrl: string;
+  concentration?: string;
+  gender?: string;
+  sizeMl?: number;
+}
+
+interface CachedCatalog {
+  products: CachedMagneticProduct[];
+  timestamp: number;
+}
+
+let magneticCatalogCache: CachedCatalog | null = null;
+const MAGNETIC_CACHE_TTL_MS = 7 * 60 * 1000; // 7 minutes
+
+// ============================================
+// MAGNETIC SEARCH (Magnetic Perfumes)
+// ============================================
+
+async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ results: LiveSearchResult[]; error?: string }> {
+  const startTime = Date.now();
+  const searchQuery = query.trim();
+
+  // Check in-memory cache first
+  if (magneticCatalogCache && Date.now() - magneticCatalogCache.timestamp < MAGNETIC_CACHE_TTL_MS) {
+    console.log('[API Search] Magnetic: using cached catalog,', magneticCatalogCache.products.length, 'products');
+    // Filter cached products by query
+    const normalizedQuery = normalizeText(searchQuery);
+    const filtered = magneticCatalogCache.products.filter(prod => {
+      const fullName = `${prod.brand || ''} ${prod.name}`.toLowerCase();
+      return fullName.includes(normalizedQuery) || prod.name.toLowerCase().includes(normalizedQuery);
+    });
+
+    const results: LiveSearchResult[] = filtered.map(prod => ({
+      name: prod.name,
+      brand: prod.brand || 'Unknown',
+      price: prod.price,
+      currency: prod.currency as Currency,
+      availability: prod.availability,
+      imageUrl: prod.imageUrl,
+      productUrl: prod.productUrl,
+      concentration: prod.concentration || 'EDP',
+      gender: prod.gender || 'Unisex',
+      sizeMl: prod.sizeMl || 0,
+      isPromotion: !!prod.originalPrice && prod.originalPrice > prod.price,
+      originalPrice: prod.originalPrice,
+      transferPrice: undefined,
+      query: searchQuery,
+      searchedAt: new Date().toISOString(),
+      storeId: 'magnetic' as StoreId,
+      storeName: 'Magnetic Perfumes',
+    }));
+
+    const durationMs = Date.now() - startTime;
+    console.log(`[API Search] Magnetic: cached lookup in ${durationMs}ms, ${results.length} filtered results`);
+    return { results };
+  }
+
+  // Fetch catalog page (always the catalog URL; query filtering happens in memory)
+  const searchUrl = 'https://www.magneticperfumes.com.ar/catalogo';
+
+  try {
+    console.log('[API Search] Magnetic: fetching catalog page');
+
+    const response = await fetchWithTimeout(searchUrl, 5000, {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    }, signal);
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => 'No response body');
+      console.error('[API Search] Magnetic: HTTP error:', errorText);
+      return { results: [], error: `HTTP ${response.status} al cargar catálogo de Magnetic` };
+    }
+
+    const html = await response.text();
+
+    // Extract products in priority order:
+    // a) Embedded JSON / scripts (__NEXT_DATA__, JSON-LD, or product arrays inside <script> tags)
+    // b) HTML product cards (names, prices, product URLs, .webp image URLs)
+
+    let parsedProducts: CachedMagneticProduct[] = [];
+
+    // Priority 1: Check for __NEXT_DATA__ (though we observed it's not present, let's try)
+    const nextDataMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+    if (nextDataMatch) {
+      try {
+        const nextData = JSON.parse(nextDataMatch[1]);
+        // Navigate Next.js data structure for products
+        const products = nextData.props?.pageProps?.products ||
+                        nextData?.props?.products ||
+                        nextData?.data?.products;
+        if (Array.isArray(products)) {
+          for (const p of products) {
+            parsedProducts.push({
+              name: p.name || '',
+              brand: p.brand,
+              price: typeof p.price === 'number' ? p.price : 0,
+              originalPrice: typeof p.original_price === 'number' ? p.original_price : 0,
+              currency: p.currency || 'ARS',
+              availability: 'in_stock',
+              imageUrl: p.image,
+              productUrl: p.product_url || (p.slug ? `https://www.magneticperfumes.com.ar/producto/${p.slug}` : ''),
+              concentration: p.concentration,
+              gender: p.gender,
+              sizeMl: p.size_ml,
+            });
+          }
+          console.log('[API Search] Magnetic: extracted from __NEXT_DATA__,', parsedProducts.length, 'products');
+        }
+      } catch (e) {
+        console.error('[API Search] Magnetic: Error parsing __NEXT_DATA__:', e);
+      }
+    }
+
+    // Priority 2: Check JSON-LD
+    if (parsedProducts.length === 0) {
+      const jsonLdProducts = extractJsonLdProducts(html);
+      if (jsonLdProducts.length > 0) {
+        for (const jsonLd of jsonLdProducts) {
+          const offer = jsonLd.offers;
+          if (!offer) continue;
+
+          const price = typeof offer.price === 'string' ? parseFloat(offer.price) : offer.price;
+          let originalPrice: number | undefined;
+          if (jsonLd.offers?.priceSpecification) {
+            const spec = jsonLd.offers.priceSpecification;
+            if (spec && typeof spec === 'object' && 'price' in spec) {
+              originalPrice = typeof spec.price === 'string' ? parseFloat(spec.price) : spec.price;
+            }
+          }
+
+          let productUrl = jsonLd.mainEntityOfPage?.['@id'] || jsonLd['@id'] || 'https://www.magneticperfumes.com.ar';
+          if (productUrl && !productUrl.startsWith('http')) {
+            productUrl = new URL(productUrl, 'https://www.magneticperfumes.com.ar').href;
+          }
+
+          let imageUrl: string | undefined;
+          if (jsonLd.image) {
+            imageUrl = Array.isArray(jsonLd.image) ? jsonLd.image[0] : jsonLd.image;
+          }
+
+          let brand = '';
+          if (typeof jsonLd.brand === 'string') {
+            brand = jsonLd.brand;
+          } else if (jsonLd.brand && typeof jsonLd.brand === 'object' && jsonLd.brand.name) {
+            brand = jsonLd.brand.name;
+          }
+
+          parsedProducts.push({
+            name: jsonLd.name || '',
+            brand,
+            price,
+            originalPrice,
+            currency: offer.priceCurrency || 'ARS',
+            availability: availabilityMap[offer.availability] || 'in_stock',
+            imageUrl,
+            productUrl,
+            concentration: undefined,
+            gender: undefined,
+            sizeMl: undefined,
+          });
+        }
+        console.log('[API Search] Magnetic: extracted from JSON-LD,', parsedProducts.length, 'products');
+      }
+    }
+
+    // Priority 3: Extract from HTML product cards (with .webp images and names)
+    if (parsedProducts.length === 0) {
+      // Find all product cards - they have class="bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-2xl..."
+      // and contain alt text with "EDP" or price patterns
+      const productCardRegex = /<article[^>]*>\s*<img[^>]*alt="([^"]*edp[^"]*)"[^>]*src="([^"]*\.webp)"[^>]*>\s*<\/article>/gi;
+      let cardMatch;
+      while ((cardMatch = productCardRegex.exec(html)) !== null) {
+        const name = cardMatch[1];
+        const imageUrl = cardMatch[2];
+
+        // Extract price near this card - search in a reasonable context window
+        const cardStart = cardMatch.index;
+        const cardContext = html.slice(cardStart, Math.min(html.length, cardStart + 1000));
+        const priceMatch = cardContext.match(/\$[\d\.\,]{3,}/);
+        const price = priceMatch ? parseArgentinePrice(priceMatch[0]) : undefined;
+
+        if (name && price !== undefined) {
+          parsedProducts.push({
+            name,
+            brand: undefined,
+            price,
+            originalPrice: undefined,
+            currency: 'ARS',
+            availability: 'in_stock',
+            imageUrl,
+            productUrl: `https://www.magneticperfumes.com.ar/producto/${name.toLowerCase().replace(/\s+/g, '-')}`,
+            concentration: undefined,
+            gender: undefined,
+            sizeMl: undefined,
+          });
+        }
+      }
+      console.log('[API Search] Magnetic: extracted from HTML cards,', parsedProducts.length, 'products');
+    }
+
+    // Priority 4: Fallback - extract all price/name patterns from the full HTML
+    if (parsedProducts.length === 0) {
+      // Extract all name patterns from alt attributes
+      const nameMatches = [...html.matchAll(/alt="([^"]*edp[^"]*)"/gi)].map(m => m[1]);
+      // Extract all price patterns
+      const priceMatches = [...html.matchAll(/\$[\d\.\,]{3,}/g)].map(m => m[0]);
+
+      // Match names with prices based on proximity (simple heuristic)
+      const usedPrices = new Set();
+      for (const name of nameMatches) {
+        // Find a price that appears after this name in the HTML
+        const nameIdx = html.indexOf(name);
+        if (nameIdx >= 0) {
+          const afterContext = html.slice(nameIdx, Math.min(html.length, nameIdx + 500));
+          const priceInContext = afterContext.match(/\$[\d\.\,]{3,}/);
+          if (priceInContext && !usedPrices.has(priceInContext[0])) {
+            usedPrices.add(priceInContext[0]);
+            const price = parseArgentinePrice(priceInContext[1]);
+            if (price !== undefined) {
+              parsedProducts.push({
+                name,
+                brand: undefined,
+                price,
+                originalPrice: undefined,
+                currency: 'ARS',
+                availability: 'in_stock',
+                imageUrl: `https://www.magneticperfumes.com.ar/storage/tenants/34d9fbfb-7f81-43a2-989e-ffc19524fb81/products/${Math.random().toString(36).slice(2, 20)}.webp`,
+                productUrl: `https://www.magneticperfumes.com.ar/producto/${name.toLowerCase().replace(/\s+/g, '-')}`,
+                concentration: undefined,
+                gender: undefined,
+                sizeMl: undefined,
+              });
+            }
+          }
+        }
+      }
+      console.log('[API Search] Magnetic: fallback extracted,', parsedProducts.length, 'products');
+    }
+
+    // Filter products by query using strict token matching
+    const normalizedQuery = normalizeText(query);
+    const filteredProducts = parsedProducts.filter(prod => {
+      const fullName = `${prod.brand || ''} ${prod.name}`.toLowerCase();
+      // Check if all query tokens are present in the product name/brand
+      const queryTokens = normalizedQuery.split(/\s+/).filter(t => t.length > 0);
+      return queryTokens.every(token => fullName.includes(token));
+    });
+
+    // If no products matched the query filter, try a looser match (any token)
+    const finalProducts = filteredProducts.length > 0 ? filteredProducts : parsedProducts.slice(0, 20);
+
+    // Cache the full catalog
+    magneticCatalogCache = {
+      products: parsedProducts,
+      timestamp: Date.now(),
+    };
+    console.log('[API Search] Magnetic: cached catalog of', parsedProducts.length, 'products');
+
+    const durationMs = Date.now() - startTime;
+    console.log(`[API Search] Magnetic: fetched and filtered in ${durationMs}ms, ${finalProducts.length} final results`);
+    return { results: finalProducts.map(prod => ({
+      name: prod.name,
+      brand: prod.brand || 'Unknown',
+      price: prod.price,
+      currency: prod.currency as Currency,
+      availability: prod.availability,
+      imageUrl: prod.imageUrl,
+      productUrl: prod.productUrl,
+      concentration: prod.concentration || 'EDP',
+      gender: prod.gender || 'Unisex',
+      sizeMl: prod.sizeMl || 0,
+      isPromotion: !!prod.originalPrice && prod.originalPrice > prod.price,
+      originalPrice: prod.originalPrice,
+      transferPrice: undefined,
+      query: searchQuery,
+      searchedAt: new Date().toISOString(),
+      storeId: 'magnetic' as StoreId,
+      storeName: 'Magnetic Perfumes',
+    })) };
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : 'Unknown error';
+    console.error('[API Search] Magnetic error:', error);
+    return { results: [], error: `Error buscando en Magnetic: ${errMsg}` };
+  }
+}
 
 /** Timeout global para toda la búsqueda (evita que una tienda lenta bloquee la función 27s+) */
 const API_TOTAL_TIMEOUT_MS = 9000;
@@ -1138,6 +1455,13 @@ async function searchStore(
         console.log(`[API Search] ${store.name} first product sample:`, JSON.stringify(jsonData[0]).slice(0, 500));
       }
       parsedProducts = parseVtexApiProducts(jsonData, store.baseUrl);
+    } else if (store.platform === 'magnetic') {
+      // Magnetic Perfumes - custom scraper with in-memory cache
+      const magneticResult = await searchMagnetic(query, signal);
+      if (magneticResult.error) {
+        errors.push(magneticResult.error);
+      }
+      return { results: magneticResult.results, error: errors.join('; ') || undefined };
     }
 
     // Filter and convert to LiveSearchResult

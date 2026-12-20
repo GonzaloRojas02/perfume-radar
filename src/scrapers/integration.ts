@@ -137,6 +137,16 @@ export const STORE_METADATA: Record<string, Omit<Store, 'id'>> = {
     createdAt: '2026-12-20T00:00:00Z',
     updatedAt: new Date().toISOString(),
   },
+  magnetic: {
+    name: 'Magnetic Perfumes',
+    baseUrl: 'https://www.magneticperfumes.com.ar',
+    trustLevel: 'trusted',
+    isActive: true,
+    country: 'AR',
+    currency: 'ARS',
+    createdAt: '2026-12-20T00:00:00Z',
+    updatedAt: new Date().toISOString(),
+  },
 };
 
 // ============================================
