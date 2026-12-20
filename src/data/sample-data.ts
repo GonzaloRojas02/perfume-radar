@@ -87,6 +87,17 @@ export const sampleStores: Store[] = [
     createdAt: '2024-04-01T10:00:00Z',
     updatedAt: '2024-12-01T10:00:00Z',
   },
+  {
+    id: 'lumia',
+    name: 'Lumia Concept',
+    baseUrl: 'https://www.lumiaoficial.com',
+    trustLevel: 'trusted',
+    isActive: true,
+    country: 'AR',
+    currency: 'ARS',
+    createdAt: '2026-12-20T00:00:00Z',
+    updatedAt: '2026-12-20T00:00:00Z',
+  },
 ];
 
 // ============================================
