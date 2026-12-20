@@ -67,6 +67,17 @@
       "currency": "ARS",
       "createdAt": "2026-12-20T00:00:00Z",
       "updatedAt": "2026-12-20T00:00:00Z"
+    },
+    {
+      "id": "qpoint",
+      "name": "Qpoint",
+      "baseUrl": "https://qpoint.com.ar/",
+      "trustLevel": "trusted",
+      "isActive": true,
+      "country": "AR",
+      "currency": "ARS",
+      "createdAt": "2026-12-20T00:00:00Z",
+      "updatedAt": "2026-12-20T00:00:00Z"
     }
   ]
 }

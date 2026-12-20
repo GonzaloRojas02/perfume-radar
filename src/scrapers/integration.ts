@@ -127,6 +127,16 @@ export const STORE_METADATA: Record<string, Omit<Store, 'id'>> = {
     createdAt: '2024-04-01T10:00:00Z',
     updatedAt: new Date().toISOString(),
   },
+  qpoint: {
+    name: 'Qpoint',
+    baseUrl: 'https://qpoint.com.ar/',
+    trustLevel: 'trusted',
+    isActive: true,
+    country: 'AR',
+    currency: 'ARS',
+    createdAt: '2026-12-20T00:00:00Z',
+    updatedAt: new Date().toISOString(),
+  },
 };
 
 // ============================================

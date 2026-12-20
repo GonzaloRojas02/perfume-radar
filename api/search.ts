@@ -238,7 +238,7 @@ type Currency = 'ARS';
 type Availability = 'in_stock' | 'out_of_stock' | 'limited' | 'pre_order' | 'discontinued';
 type Gender = 'Men' | 'Women' | 'Unisex';
 type Concentration = 'Parfum' | 'EDP' | 'EDT' | 'EDC' | 'Aftershave' | 'Extrait';
-type StoreId = 'bagliore' | 'juleriaque' | 'rouge' | 'pigmento' | 'oasis-esencias' | 'lumia-concept' | 'oasis' | 'lumia';
+type StoreId = 'bagliore' | 'juleriaque' | 'rouge' | 'pigmento' | 'oasis-esencias' | 'lumia-concept' | 'oasis' | 'lumia' | 'qpoint';
 
 interface LiveSearchResult {
   name: string;
@@ -408,10 +408,26 @@ const STORE_CONFIGS: StoreConfig[] = [
       'Pragma': 'no-cache',
     },
   },
+  {
+    id: 'qpoint',
+    name: 'Qpoint',
+    baseUrl: 'https://qpoint.com.ar',
+    platform: 'tiendanube',
+    // TiendaNube HTML search with JSON-LD extraction (same parser as Bagliore & Oasis Esencias)
+    searchUrl: 'https://qpoint.com.ar/search/?q={query}',
+    timeoutMs: 5000,
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    },
+  },
 ];
 
 // Active stores to query (add more as they're verified)
-const ACTIVE_STORES: StoreId[] = ['bagliore', 'juleriaque', 'rouge', 'oasis', 'pigmento', 'lumia'];
+const ACTIVE_STORES: StoreId[] = ['bagliore', 'juleriaque', 'rouge', 'oasis', 'pigmento', 'lumia', 'qpoint'];
 
 /** Timeout global para toda la búsqueda (evita que una tienda lenta bloquee la función 27s+) */
 const API_TOTAL_TIMEOUT_MS = 9000;

@@ -98,6 +98,17 @@ export const sampleStores: Store[] = [
     createdAt: '2026-12-20T00:00:00Z',
     updatedAt: '2026-12-20T00:00:00Z',
   },
+  {
+    id: 'qpoint',
+    name: 'Qpoint',
+    baseUrl: 'https://qpoint.com.ar/',
+    trustLevel: 'trusted',
+    isActive: true,
+    country: 'AR',
+    currency: 'ARS',
+    createdAt: '2026-12-20T00:00:00Z',
+    updatedAt: '2026-12-20T00:00:00Z',
+  },
 ];
 
 // ============================================
@@ -498,9 +509,9 @@ export function getPerfumesWithPrices(): PerfumeWithPrices[] {
 
 export const defaultUserPreferences: UserPreferences = {
   baseCurrency: 'ARS',
-  trustedStoreIds: ['bagliore', 'oasis', 'rouge', 'juleriaque', 'pigmento', 'lumia-concept'],
+  trustedStoreIds: ['bagliore', 'oasis', 'rouge', 'juleriaque', 'pigmento', 'lumia-concept', 'qpoint'],
   preferredStoreIds: ['bagliore'],
-  visibleStoreIds: ['bagliore', 'oasis', 'rouge', 'juleriaque', 'pigmento', 'lumia-concept'],
+  visibleStoreIds: ['bagliore', 'oasis', 'rouge', 'juleriaque', 'pigmento', 'lumia-concept', 'qpoint'],
   theme: 'system',
   pageSize: 20,
   defaultFilters: {
