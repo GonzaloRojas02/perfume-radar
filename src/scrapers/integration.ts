@@ -97,16 +97,6 @@ export const STORE_METADATA: Record<string, Omit<Store, 'id'>> = {
     createdAt: '2024-02-01T10:00:00Z',
     updatedAt: new Date().toISOString(),
   },
-  parfumerie: {
-    name: 'Parfumerie',
-    baseUrl: 'https://www.parfumerie.com.ar',
-    trustLevel: 'trusted',
-    isActive: true,
-    country: 'AR',
-    currency: 'ARS',
-    createdAt: '2024-02-15T10:00:00Z',
-    updatedAt: new Date().toISOString(),
-  },
   juleriaque: {
     name: 'Juleriaque',
     baseUrl: 'https://www.juleriaque.com.ar',
