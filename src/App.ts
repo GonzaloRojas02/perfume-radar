@@ -51,6 +51,7 @@ let priceMax = '';
 let searchRequestId = 0;
 let currentAbortController: AbortController | null = null;
 let currentSearchQuery = '';
+let parfumerieBlocked = false;
 
 // Store manager reference for refresh
 let storeManager: HTMLElement & { refresh: (prefs: UserPreferences) => void } | null = null;
@@ -293,10 +294,18 @@ async function handleSearch(query: string): Promise<void> {
     const allResults: LiveSearchResult[] = [];
     const errors: string[] = [];
 
+    // Reset: asumimos que Parfumerie no está bloqueada hasta que el diga lo contrario
+    parfumerieBlocked = false;
+
     if (vercelData.status === 'fulfilled' && vercelData.value) {
       allResults.push(...vercelData.value.results);
       if (vercelData.value.errors) {
         errors.push(...Object.values(vercelData.value.errors));
+        // Detectar cloudflare_403 para Parfumerie: aviso sutil, sin afectar otras tiendas ni applyFilterAndRender
+        const vercelErrors = vercelData.value.errors as Record<string, string>;
+        if (vercelErrors.parfumerie && String(vercelErrors.parfumerie).includes('cloudflare_403')) {
+          parfumerieBlocked = true;
+        }
       }
       console.log(`[Search] Vercel: ${vercelData.value.results.length} resultados`);
     } else if (vercelData.status === 'rejected') {
@@ -988,6 +997,15 @@ function renderLiveResults(perfumes: PerfumeWithPrices[], query: string, totalFo
       </svg>
       <span>Resultados en vivo para "<strong>${escapeHtml(query)}</strong>" (${totalFound} encontrados)</span>
     </div>
+    ${parfumerieBlocked
+      ? `<div class="store-notice store-notice--cloudflare">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 11h6"/><path d="M9 16h6"/><circle cx="12" cy="10" r="1"/>
+          </svg>
+          <span>Parfumerie está temporalmente bloqueada por protección anti-bot (403). Los resultados de otras tiendas se muestran normalmente.</span>
+        </div>`
+      : ''
+    }
   `;
 
   const fragment = document.createDocumentFragment();

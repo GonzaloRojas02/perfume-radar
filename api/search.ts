@@ -1009,6 +1009,13 @@ function parseJsonLdProduct(
   }
 }
 
+// Detecta respuestas de desafío de Cloudflare (anti-bot) para devolver un código limpio
+// en vez de guardar el HTML entero del challenge en errors.
+function isCloudflareChallenge(text: string): boolean {
+  const lower = (text || '').toLowerCase();
+  return lower.includes('just a moment') || lower.includes('__cf_chl') || lower.includes('cloudflare');
+}
+
 // ============================================
 // FETCH WITH TIMEOUT (native AbortSignal.timeout)
 // ============================================
@@ -1044,16 +1051,6 @@ async function searchStore(
 
   try {
     console.log(`[API Search] ${store.name} searching: ${searchUrl}`);
-    const response = await fetchWithTimeout(searchUrl, store.timeoutMs, store.headers, signal);
-
-    console.log(`[API Search] ${store.name} response status: ${response.status} ${response.statusText}`);
-
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => 'No response body');
-      console.error(`[API Search] ${store.name} HTTP error body:`, errorText);
-      errors.push(`HTTP ${response.status} for ${searchUrl}: ${errorText}`);
-      return { results: [], error: errors.join('; ') };
-    }
 
     // Parse based on platform
     let parsedProducts: Array<{
@@ -1070,6 +1067,14 @@ async function searchStore(
 
     if (store.platform === 'tiendanube') {
       // Bagliore, Rouge, Pigmento, Oasis Esencias - use JSON-LD from HTML
+      const response = await fetchWithTimeout(searchUrl, store.timeoutMs, store.headers, signal);
+      console.log(`[API Search] ${store.name} response status: ${response.status} ${response.statusText}`);
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => 'No response body');
+        console.error(`[API Search] ${store.name} HTTP error body:`, errorText);
+        errors.push(`HTTP ${response.status} for ${searchUrl}: ${errorText}`);
+        return { results: [], error: errors.join('; ') };
+      }
       const html = await response.text();
       const jsonLdProducts = extractJsonLdProducts(html);
 
@@ -1097,11 +1102,61 @@ async function searchStore(
         }
       }
     } else if (store.platform === 'magento') {
-      // Parfumerie - use Magento HTML parser
-      const html = await response.text();
-      parsedProducts = extractMagentoProducts(html, store.baseUrl);
+      // Parfumerie - probar primero el endpoint JSON de VTEX. Si responde 200, usarlo.
+      // Si devuelve 403 / challenge de Cloudflare, reportar cloudflare_403 limpio sin HTML ni reintentos.
+      if (store.id === 'parfumerie') {
+        const vtexUrl = `${store.baseUrl}/api/catalog_system/pub/products/search/?ft=${encodedQuery}`;
+        try {
+          console.log(`[API Search] ${store.name} trying VTEX JSON endpoint: ${vtexUrl}`);
+          const vtexResponse = await fetchWithTimeout(vtexUrl, store.timeoutMs, store.headers, signal);
+          const vtexText = await vtexResponse.text();
+
+          if (!vtexResponse.ok || isCloudflareChallenge(vtexText)) {
+            errors.push(`Parfumerie VTEX endpoint: cloudflare_403 (${vtexResponse.status})`);
+            console.log(`[API Search] ${store.name} VTEX endpoint blocked: cloudflare_403`);
+            return { results: [], error: errors.join('; ') };
+          }
+
+          const jsonData = JSON.parse(vtexText) as VtexApiProduct[];
+          console.log(`[API Search] ${store.name} VTEX raw products: ${jsonData.length}`);
+          if (jsonData.length > 0) {
+            console.log(`[API Search] ${store.name} first product sample:`, JSON.stringify(jsonData[0]).slice(0, 500));
+          }
+          parsedProducts = parseVtexApiProducts(jsonData, store.baseUrl);
+        } catch (vtexErr) {
+          const errMsg = vtexErr instanceof Error ? vtexErr.message : String(vtexErr);
+          if (errMsg.includes('timeout') || errMsg.includes('aborted')) {
+            errors.push(`Timeout al conectar con Parfumerie VTEX endpoint (${store.timeoutMs}ms)`);
+          } else if (errMsg.includes('403') || errMsg.includes('401')) {
+            errors.push('cloudflare_403');
+          } else {
+            errors.push(`Error consultando endpoint VTEX de Parfumerie: ${errMsg}`);
+          }
+          console.error(`[API Search] ${store.name} VTEX endpoint error:`, vtexErr);
+          return { results: [], error: errors.join('; ') };
+        }
+      } else {
+        const response = await fetchWithTimeout(searchUrl, store.timeoutMs, store.headers, signal);
+        console.log(`[API Search] ${store.name} response status: ${response.status} ${response.statusText}`);
+        if (!response.ok) {
+          const errorText = await response.text().catch(() => 'No response body');
+          console.error(`[API Search] ${store.name} HTTP error body:`, errorText);
+          errors.push(`HTTP ${response.status} for ${searchUrl}: ${errorText}`);
+          return { results: [], error: errors.join('; ') };
+        }
+        const html = await response.text();
+        parsedProducts = extractMagentoProducts(html, store.baseUrl);
+      }
     } else if (store.platform === 'vtex') {
       // Juleriaque & Rouge - use VTEX public catalog API (JSON response)
+      const response = await fetchWithTimeout(searchUrl, store.timeoutMs, store.headers, signal);
+      console.log(`[API Search] ${store.name} response status: ${response.status} ${response.statusText}`);
+      if (!response.ok) {
+        const errorText = await response.text().catch(() => 'No response body');
+        console.error(`[API Search] ${store.name} HTTP error body:`, errorText);
+        errors.push(`HTTP ${response.status} for ${searchUrl}: ${errorText}`);
+        return { results: [], error: errors.join('; ') };
+      }
       const jsonData = await response.json() as VtexApiProduct[];
       console.log(`[API Search] ${store.name} VTEX raw products: ${jsonData.length}`);
       if (jsonData.length > 0) {
