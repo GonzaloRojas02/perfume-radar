@@ -1065,16 +1065,8 @@ async function searchStore(
       const html = await response.text();
       const jsonLdProducts = extractJsonLdProducts(html);
 
-      let transferPrice: number | undefined;
-      if (store.id === 'bagliore') {
-        // Bagliore: extraer desde selectores DOM de TiendaNube (.js-payment-discount-*)
-        transferPrice = extractBaglioreTransferPrice(html);
-      } else if (store.id === 'oasis') {
-        // Oasis Esencias: intentar regex en HTML; si no hay y hay precio válido,
-        // calcular 25% off por transferencia
-        const found = extractTransferPricesFromHtml(html);
-        transferPrice = found.length > 0 ? found[0].price : undefined;
-      }
+      // transferPrice desactivado temporalmente para Bagliore y Oasis Esencias.
+      // No se asigna valor global ni porcentaje fijo (20%/25%). No hay requests extra por producto.
 
       if (jsonLdProducts.length === 0) {
         console.log(`[API Search] ${store.name}: No JSON-LD products found`);
@@ -1082,39 +1074,6 @@ async function searchStore(
         for (const jsonLd of jsonLdProducts) {
           const parsed = parseJsonLdProduct(jsonLd, searchUrl, store.id, store.name);
           if (parsed) {
-            // Oasis Esencias fallback: calcular 25% off si no se encontró en HTML
-            let productTransferPrice = transferPrice;
-            let method: 'dom' | 'fallback' = 'dom';
-            if (store.id === 'oasis') {
-              if (!productTransferPrice || productTransferPrice >= parsed.price) {
-                productTransferPrice = computeOasisTransferPrice(parsed.price);
-                method = 'fallback';
-              }
-            } else if (store.id === 'bagliore' && !productTransferPrice) {
-              method = 'fallback';
-            }
-
-            // Guardar transferPrice solo cuando 0 < transferPrice < price
-            const finalTransferPrice =
-              productTransferPrice !== undefined &&
-              productTransferPrice > 0 &&
-              productTransferPrice < parsed.price
-                ? productTransferPrice
-                : undefined;
-
-            if (process.env.NODE_ENV !== 'production' && (store.id === 'bagliore' || store.id === 'oasis')) {
-              console.log('[TransferPrice Diagnostic] product', {
-                sku: jsonLd.sku,
-                url: parsed.productUrl,
-                rawPrice: parsed.price,
-                rawTransferText: store.id === 'oasis' ? (extractTransferPricesFromHtml(html).length > 0 ? 'regex-matched' : 'none') : undefined,
-                dataPriceRaw: undefined,
-                parsedTransferPrice: finalTransferPrice,
-                method,
-                store: store.name,
-              });
-            }
-
             parsedProducts.push({
               name: parsed.name,
               brand: parsed.brand,
@@ -1124,7 +1083,7 @@ async function searchStore(
               availability: parsed.availability,
               imageUrl: parsed.imageUrl,
               productUrl: parsed.productUrl,
-              transferPrice: finalTransferPrice,
+              transferPrice: undefined,
             });
           }
         }

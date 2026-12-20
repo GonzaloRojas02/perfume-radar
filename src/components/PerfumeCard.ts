@@ -183,7 +183,6 @@ function createStorePriceRow(
         <div class="store-price">
           ${originalPriceHtml}
           <span class="current-price">${formatPrice(price.price, price.currency)}</span>
-          ${price.transferPrice !== undefined && price.transferPrice < price.price ? `<span class="transfer-price">Transferencia: ${formatPrice(price.transferPrice, price.currency)}</span>` : ''}
         </div>
       </div>
     </div>
