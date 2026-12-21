@@ -65,6 +65,8 @@ export function createPerfumeCard(
   const concentration = (typeof perfume.concentration === 'string' && perfume.concentration.trim() !== '') ? perfume.concentration : null;
   const genderLabel = (typeof perfume.gender === 'string' && perfume.gender.trim() !== '') ? getGenderLabel(perfume.gender) : null;
   const sizeMlValue = (typeof perfume.sizeMl === 'number' && perfume.sizeMl > 0) ? `${perfume.sizeMl} ml` : null;
+  // Hide brand label when empty or placeholder 'Unknown' so cards don't render a fake brand
+  const showBrand = typeof perfume.brand === 'string' && perfume.brand.trim() !== '' && perfume.brand.toLowerCase() !== 'unknown';
   // Simple SVG data URI used as image load failure fallback
   const fallbackImage = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23e0e0e0'/%3E%3C/svg%3E";
 
@@ -82,7 +84,7 @@ export function createPerfumeCard(
     <div class="perfume-card__content">
       <header class="perfume-card__header">
         <div class="perfume-card__identity">
-          <h3 class="perfume-card__brand">${escapeHtml(perfume.brand)}</h3>
+          ${showBrand ? `<h3 class="perfume-card__brand">${escapeHtml(perfume.brand)}</h3>` : ''}
           <h2 class="perfume-card__name line-clamp-2" title="${escapeHtml(fullName)}">${escapeHtml(perfume.name)}</h2>
         </div>
         <div class="perfume-card__meta">

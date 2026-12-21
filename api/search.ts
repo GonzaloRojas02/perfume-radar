@@ -490,7 +490,7 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
 
     const results: LiveSearchResult[] = filtered.map(prod => ({
       name: prod.name,
-      brand: prod.brand || 'Unknown',
+      brand: prod.brand || '',
       price: prod.price,
       currency: prod.currency as Currency,
       availability: prod.availability,
@@ -728,7 +728,7 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
     console.log(`[API Search] Magnetic: fetched and filtered in ${durationMs}ms, ${finalProducts.length} final results`);
     return { results: finalProducts.map(prod => ({
       name: prod.name,
-      brand: prod.brand || 'Unknown',
+      brand: prod.brand || '',
       price: prod.price,
       currency: prod.currency as Currency,
       availability: prod.availability,

@@ -1186,7 +1186,7 @@ function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices
   return {
     id,
     name: result.name || '',
-    brand: result.brand || 'Unknown',
+    brand: result.brand || '',
     concentration: concentration,
     sizeMl: sizeMl,
     gender: gender,
