@@ -144,7 +144,8 @@ function setupEventListeners(): void {
 
   // Mobile filter toggle (barra de resultados, <= 640px)
   const mobileFiltersBtn = document.getElementById('mobile-filters-btn');
-  mobileFiltersBtn?.addEventListener('click', () => {
+  mobileFiltersBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
     filterPanelContainer.classList.toggle('open');
     document.body.classList.toggle('filter-open');
   });
@@ -156,7 +157,8 @@ function setupEventListeners(): void {
 
   // Mobile store manager toggle (barra de resultados, <= 640px)
   const mobileStoresBtn = document.getElementById('mobile-stores-btn');
-  mobileStoresBtn?.addEventListener('click', () => {
+  mobileStoresBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
     storeManagerContainer.classList.toggle('open');
     document.body.classList.toggle('store-manager-open');
   });

@@ -1595,10 +1595,17 @@ ul, ol {
   }
 }
 
-/* Botones Filtros y Mis tiendas visibles en mobile y desktop */
+/* Botones Filtros y Mis tiendas: visibles en mobile/tablet, ocultos en desktop */
 .mobile-filters-btn,
 .mobile-stores-btn {
   display: inline-flex;
+}
+
+@media (min-width: 1025px) {
+  .mobile-filters-btn,
+  .mobile-stores-btn {
+    display: none;
+  }
 }
 
 /* ============================================
