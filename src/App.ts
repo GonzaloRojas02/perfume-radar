@@ -138,32 +138,73 @@ async function loadStores(): Promise<void> {
 }
 
 function setupEventListeners(): void {
-  // Mobile filter toggle (header) — placeholder sin función (desacoplado)
-  mobileFilterToggle?.addEventListener('click', () => {
-    // placeholder: no abre nada por ahora
+  // Helpers de estado y accesibilidad para ambos paneles.
+  function openPanel(panel: HTMLElement, toggle: HTMLElement | null, bodyClass: string): void {
+    panel.classList.add('open');
+    panel.setAttribute('aria-hidden', 'false');
+    if (toggle) toggle.setAttribute('aria-expanded', 'true');
+    document.body.classList.add(bodyClass);
+    sidebarOverlay.classList.add('visible');
+    sidebarOverlay.setAttribute('aria-hidden', 'false');
+  }
+
+  function closePanel(panel: HTMLElement, toggle: HTMLElement | null, bodyClass: string): void {
+    panel.classList.remove('open');
+    panel.setAttribute('aria-hidden', 'true');
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove(bodyClass);
+    // Solo ocultar el overlay si ninguno de los dos paneles queda abierto.
+    if (!filterPanelContainer.classList.contains('open') && !storeManagerContainer.classList.contains('open')) {
+      sidebarOverlay.classList.remove('visible');
+      sidebarOverlay.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function closeAllPanels(): void {
+    closePanel(filterPanelContainer, mobileFilterToggle, 'filter-open');
+    closePanel(storeManagerContainer, mobileStoreToggle, 'store-manager-open');
+  }
+
+  // Mobile filter toggle (header)
+  mobileFilterToggle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (filterPanelContainer.classList.contains('open')) {
+      closePanel(filterPanelContainer, mobileFilterToggle, 'filter-open');
+    } else {
+      openPanel(filterPanelContainer, mobileFilterToggle, 'filter-open');
+    }
   });
 
   // Mobile filter toggle (barra de resultados, <= 640px)
   const mobileFiltersBtn = document.getElementById('mobile-filters-btn');
   mobileFiltersBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
-    const isOpen = filterPanelContainer.classList.toggle('open');
-    document.body.classList.toggle('filter-open');
-    sidebarOverlay.classList.toggle('visible', isOpen);
+    if (filterPanelContainer.classList.contains('open')) {
+      closePanel(filterPanelContainer, mobileFilterToggle, 'filter-open');
+    } else {
+      openPanel(filterPanelContainer, mobileFilterToggle, 'filter-open');
+    }
   });
 
-  // Mobile store manager toggle (header) — placeholder sin función (desacoplado)
-  mobileStoreToggle?.addEventListener('click', () => {
-    // placeholder: no abre nada por ahora
+  // Mobile store manager toggle (header)
+  mobileStoreToggle.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (storeManagerContainer.classList.contains('open')) {
+      closePanel(storeManagerContainer, mobileStoreToggle, 'store-manager-open');
+    } else {
+      openPanel(storeManagerContainer, mobileStoreToggle, 'store-manager-open');
+    }
   });
 
   // Mobile store manager toggle (barra de resultados, <= 640px)
   const mobileStoresBtn = document.getElementById('mobile-stores-btn');
   mobileStoresBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
-    const isOpen = storeManagerContainer.classList.toggle('open');
-    document.body.classList.toggle('store-manager-open');
-    sidebarOverlay.classList.toggle('visible', isOpen);
+    if (storeManagerContainer.classList.contains('open')) {
+      closePanel(storeManagerContainer, mobileStoreToggle, 'store-manager-open');
+    } else {
+      openPanel(storeManagerContainer, mobileStoreToggle, 'store-manager-open');
+    }
   });
 
   // Theme toggle
@@ -173,36 +214,24 @@ function setupEventListeners(): void {
   document.querySelectorAll('.panel-close-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      filterPanelContainer.classList.remove('open');
-      storeManagerContainer.classList.remove('open');
-      sidebarOverlay.classList.remove('visible');
-      document.body.classList.remove('filter-open', 'store-manager-open');
+      closeAllPanels();
     });
   });
 
   // Cerrar paneles con clic en el backdrop (fuera del panel)
   sidebarOverlay.addEventListener('click', (e) => {
     e.stopPropagation();
-    filterPanelContainer.classList.remove('open');
-    storeManagerContainer.classList.remove('open');
-    sidebarOverlay.classList.remove('visible');
-    document.body.classList.remove('filter-open', 'store-manager-open');
+    closeAllPanels();
   });
 
   // Close mobile panels on outside click (document)
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
     if (!filterPanelContainer.contains(target) && !mobileFilterToggle.contains(target) && !sidebarOverlay.contains(target)) {
-      filterPanelContainer.classList.remove('open');
-      document.body.classList.remove('filter-open');
+      closePanel(filterPanelContainer, mobileFilterToggle, 'filter-open');
     }
     if (!storeManagerContainer.contains(target) && !mobileStoreToggle.contains(target) && !sidebarOverlay.contains(target)) {
-      storeManagerContainer.classList.remove('open');
-      document.body.classList.remove('store-manager-open');
-    }
-    // Ocultar overlay si ninguno de los dos paneles está abierto
-    if (!filterPanelContainer.classList.contains('open') && !storeManagerContainer.classList.contains('open')) {
-      sidebarOverlay.classList.remove('visible');
+      closePanel(storeManagerContainer, mobileStoreToggle, 'store-manager-open');
     }
   });
 
@@ -229,9 +258,7 @@ function setupEventListeners(): void {
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      filterPanelContainer.classList.remove('open');
-      storeManagerContainer.classList.remove('open');
-      document.body.classList.remove('filter-open', 'store-manager-open');
+      closeAllPanels();
     }
     if (e.ctrlKey && e.key === 'f') {
       e.preventDefault();
