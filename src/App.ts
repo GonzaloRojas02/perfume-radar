@@ -137,10 +137,9 @@ async function loadStores(): Promise<void> {
 }
 
 function setupEventListeners(): void {
-  // Mobile filter toggle (header)
+  // Mobile filter toggle (header) — placeholder sin función (desacoplado)
   mobileFilterToggle?.addEventListener('click', () => {
-    filterPanelContainer.classList.toggle('open');
-    document.body.classList.toggle('filter-open');
+    // placeholder: no abre nada por ahora
   });
 
   // Mobile filter toggle (barra de resultados, <= 640px)
@@ -150,10 +149,9 @@ function setupEventListeners(): void {
     document.body.classList.toggle('filter-open');
   });
 
-  // Mobile store manager toggle (header)
+  // Mobile store manager toggle (header) — placeholder sin función (desacoplado)
   mobileStoreToggle?.addEventListener('click', () => {
-    storeManagerContainer.classList.toggle('open');
-    document.body.classList.toggle('store-manager-open');
+    // placeholder: no abre nada por ahora
   });
 
   // Mobile store manager toggle (barra de resultados, <= 640px)
