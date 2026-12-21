@@ -346,6 +346,26 @@ ul, ol {
   order: 3;
 }
 
+/* Paneles laterales: cerrados por defecto en mobile, tablet y desktop.
+   Solo se muestran cuando tienen la clase .open o aria-hidden="false". */
+.sidebar,
+.sidebar--filters,
+.sidebar--stores,
+#store-manager {
+  display: none;
+}
+
+.sidebar.open,
+.sidebar--filters.open,
+.sidebar--stores.open,
+#store-manager.open,
+.sidebar[aria-hidden="false"],
+.sidebar--filters[aria-hidden="false"],
+.sidebar--stores[aria-hidden="false"],
+#store-manager[aria-hidden="false"] {
+  display: block;
+}
+
 /* Content header */
 .content__header {
   display: flex;
