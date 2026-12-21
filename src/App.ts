@@ -137,14 +137,28 @@ async function loadStores(): Promise<void> {
 }
 
 function setupEventListeners(): void {
-  // Mobile filter toggle
+  // Mobile filter toggle (header)
   mobileFilterToggle?.addEventListener('click', () => {
     filterPanelContainer.classList.toggle('open');
     document.body.classList.toggle('filter-open');
   });
 
-  // Mobile store manager toggle
+  // Mobile filter toggle (barra de resultados, <= 640px)
+  const mobileFiltersBtn = document.getElementById('mobile-filters-btn');
+  mobileFiltersBtn?.addEventListener('click', () => {
+    filterPanelContainer.classList.toggle('open');
+    document.body.classList.toggle('filter-open');
+  });
+
+  // Mobile store manager toggle (header)
   mobileStoreToggle?.addEventListener('click', () => {
+    storeManagerContainer.classList.toggle('open');
+    document.body.classList.toggle('store-manager-open');
+  });
+
+  // Mobile store manager toggle (barra de resultados, <= 640px)
+  const mobileStoresBtn = document.getElementById('mobile-stores-btn');
+  mobileStoresBtn?.addEventListener('click', () => {
     storeManagerContainer.classList.toggle('open');
     document.body.classList.toggle('store-manager-open');
   });
@@ -934,7 +948,7 @@ function showWelcomeState(): void {
         <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
       </svg>
       <h2>Buscador de Perfumes en Tiempo Real</h2>
-      <p>Escribe el nombre de un perfume para buscarlo en Bagliore, Parfumerie, Juleriaque y Rouge</p>
+      <p>Escribe el nombre de un perfume para buscarlo en Bagliore, Juleriaque, Rouge, Oasis Esencias, Pigmento, Lumia Concept, Qpoint y Magnetic Perfumes</p>
       <p class="empty-state__hint">Ejemplos: "Hawas Ice", "Sauvage", "Bleu de Chanel", "1 Million"</p>
     </div>
   `;
