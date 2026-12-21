@@ -51,6 +51,7 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
 
   panel.innerHTML = `
     <div class="filter-panel__header">
+      <button class="panel-close-btn" aria-label="Cerrar filtros">×</button>
       <h2>Ordenar y filtrar</h2>
     </div>
 

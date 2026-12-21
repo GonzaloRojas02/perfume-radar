@@ -1473,53 +1473,61 @@ ul, ol {
 
   .sidebar {
     position: fixed;
-    top: 0;
+    left: 0;
+    right: 0;
     bottom: 0;
-    width: 320px;
-    max-width: 85vw;
-    max-height: 100vh;
-    z-index: 50;
-    transform: translateX(-100%);
+    width: 100%;
+    max-width: 100%;
+    max-height: 85dvh;
+    overflow-y: auto;
+    z-index: 110;
+    transform: translateY(100%);
     transition: transform var(--transition-normal);
     box-shadow: var(--shadow-lg);
-    border-radius: 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    background-color: var(--color-bg-elevated);
+    border-top: 1px solid var(--color-border);
   }
 
-  .sidebar--filters {
-    left: 0;
+  .sidebar.open {
+    transform: translateY(0);
   }
 
-  .sidebar--filters.open {
-    transform: translateX(0);
-  }
-
+  .sidebar--filters,
   .sidebar--stores {
+    left: 0;
     right: 0;
-    transform: translateX(100%);
-  }
-
-  .sidebar--stores.open {
-    transform: translateX(0);
+    transform: translateY(100%);
   }
 
   .sidebar-overlay.visible {
     display: block;
+    z-index: 105;
+    backdrop-filter: blur(4px);
   }
 
   .filter-panel,
   .store-manager {
-    height: 100%;
-    border-radius: 0;
+    min-height: 100%;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     border: none;
+    border-top: 1px solid var(--color-border);
   }
 
   .filter-panel__body {
     overflow-y: auto;
-    max-height: 70vh;
+    max-height: 60dvh;
+    padding-bottom: 3rem; /* espacio para el botón de cerrar absoluto */
   }
 
   .perfume-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1024px) {
+  .main {
+    padding-top: 5rem; /* evita que el header de 2 filas tape el contenido */
   }
 }
 
@@ -1581,17 +1589,55 @@ ul, ol {
     flex-shrink: 0;
   }
 
-  .mobile-filters-btn,
-  .mobile-stores-btn {
-    display: inline-flex;
-  }
-
   .perfume-grid {
     overflow-x: hidden;
   }
 
   .perfume-card {
     overflow-x: hidden;
+  }
+}
+
+/* Botón de cerrar de los paneles (solo mobile/tablet) */
+.panel-close-btn {
+  position: absolute;
+  top: 0.6rem;
+  right: 1rem;
+  z-index: 115;
+  background: transparent;
+  border: none;
+  font-size: 1.75rem;
+  line-height: 1;
+  padding: 0.4rem 0.6rem;
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.panel-close-btn:hover {
+  color: var(--color-text);
+}
+
+@media (min-width: 1025px) {
+  .panel-close-btn {
+    display: none;
+  }
+}
+
+/* Botones Filtros y Mis tiendas: no se aplastan */
+.mobile-filters-btn,
+.mobile-stores-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (min-width: 1025px) {
+  .mobile-filters-btn,
+  .mobile-stores-btn {
+    display: none;
   }
 }
 

@@ -64,6 +64,7 @@ const filterPanelContainer = document.getElementById('filter-panel-container')!;
 const storeManagerContainer = document.getElementById('store-manager-container')!;
 const mobileFilterToggle = document.getElementById('mobile-filter-toggle')!;
 const mobileStoreToggle = document.getElementById('mobile-store-toggle')!;
+const sidebarOverlay = document.getElementById('sidebar-overlay')!;
 const resultsCount = document.getElementById('results-count')!;
 const themeToggle = document.getElementById('theme-toggle')!;
 const globalSearchInput = document.getElementById('global-search') as HTMLInputElement;
@@ -146,8 +147,9 @@ function setupEventListeners(): void {
   const mobileFiltersBtn = document.getElementById('mobile-filters-btn');
   mobileFiltersBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
-    filterPanelContainer.classList.toggle('open');
+    const isOpen = filterPanelContainer.classList.toggle('open');
     document.body.classList.toggle('filter-open');
+    sidebarOverlay.classList.toggle('visible', isOpen);
   });
 
   // Mobile store manager toggle (header) — placeholder sin función (desacoplado)
@@ -159,23 +161,48 @@ function setupEventListeners(): void {
   const mobileStoresBtn = document.getElementById('mobile-stores-btn');
   mobileStoresBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
-    storeManagerContainer.classList.toggle('open');
+    const isOpen = storeManagerContainer.classList.toggle('open');
     document.body.classList.toggle('store-manager-open');
+    sidebarOverlay.classList.toggle('visible', isOpen);
   });
 
   // Theme toggle
   themeToggle?.addEventListener('click', toggleTheme);
 
-  // Close mobile panels on outside click
+  // Botones de cerrar de los paneles (×)
+  document.querySelectorAll('.panel-close-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      filterPanelContainer.classList.remove('open');
+      storeManagerContainer.classList.remove('open');
+      sidebarOverlay.classList.remove('visible');
+      document.body.classList.remove('filter-open', 'store-manager-open');
+    });
+  });
+
+  // Cerrar paneles con clic en el backdrop (fuera del panel)
+  sidebarOverlay.addEventListener('click', (e) => {
+    e.stopPropagation();
+    filterPanelContainer.classList.remove('open');
+    storeManagerContainer.classList.remove('open');
+    sidebarOverlay.classList.remove('visible');
+    document.body.classList.remove('filter-open', 'store-manager-open');
+  });
+
+  // Close mobile panels on outside click (document)
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
-    if (!filterPanelContainer.contains(target) && !mobileFilterToggle.contains(target)) {
+    if (!filterPanelContainer.contains(target) && !mobileFilterToggle.contains(target) && !sidebarOverlay.contains(target)) {
       filterPanelContainer.classList.remove('open');
       document.body.classList.remove('filter-open');
     }
-    if (!storeManagerContainer.contains(target) && !mobileStoreToggle.contains(target)) {
+    if (!storeManagerContainer.contains(target) && !mobileStoreToggle.contains(target) && !sidebarOverlay.contains(target)) {
       storeManagerContainer.classList.remove('open');
       document.body.classList.remove('store-manager-open');
+    }
+    // Ocultar overlay si ninguno de los dos paneles está abierto
+    if (!filterPanelContainer.classList.contains('open') && !storeManagerContainer.classList.contains('open')) {
+      sidebarOverlay.classList.remove('visible');
     }
   });
 

@@ -32,6 +32,7 @@ export function createStoreManager(options: StoreManagerOptions): HTMLElement & 
 
   panel.innerHTML = `
     <div class="store-manager__header">
+      <button class="panel-close-btn" aria-label="Cerrar tiendas">×</button>
       <h2>Mis tiendas</h2>
       <p class="store-manager__subtitle">Marca tus tiendas de confianza, preferidas y visibles</p>
     </div>
