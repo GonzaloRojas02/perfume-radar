@@ -1491,7 +1491,9 @@ ul, ol {
     grid-template-columns: 1fr;
   }
 
-  .sidebar {
+  .sidebar,
+  .sidebar--filters,
+  .sidebar--stores {
     position: fixed;
     left: 0;
     right: 0;
@@ -1507,17 +1509,23 @@ ul, ol {
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background-color: var(--color-bg-elevated);
     border-top: 1px solid var(--color-border);
+    /* Cerrados por defecto: ocultos completamente, sin tapar el contenido al cargar */
+    display: none;
+    visibility: hidden;
+    pointer-events: none;
   }
 
-  .sidebar.open {
+  /* Solo cuando están abiertos (.open o aria-hidden="false") se muestran como bottom-sheet */
+  .sidebar.open,
+  .sidebar--filters.open,
+  .sidebar--stores.open,
+  .sidebar[aria-hidden="false"],
+  .sidebar--filters[aria-hidden="false"],
+  .sidebar--stores[aria-hidden="false"] {
+    display: block;
+    visibility: visible;
+    pointer-events: auto;
     transform: translateY(0);
-  }
-
-  .sidebar--filters,
-  .sidebar--stores {
-    left: 0;
-    right: 0;
-    transform: translateY(100%);
   }
 
   .sidebar-overlay.visible {
