@@ -144,14 +144,16 @@ export function createPerfumeCard(
         ? `<img src="${perfume.imageUrl}" alt="${escapeHtml(fullName)}" loading="lazy" onerror="this.onerror=null; this.src='${fallbackImage}';">`
         : `<div class="placeholder">${perfume.brand ? escapeHtml(perfume.brand.charAt(0)) : '?'}${perfume.name ? escapeHtml(perfume.name.charAt(0)) : '?'}</div>`}
       ${concentration ? `<span class="perfume-card__concentration">${escapeHtml(concentration)}</span>` : ''}
-      ${variantPillsHtml}
     </div>
 
     <div class="perfume-card__content">
       <header class="perfume-card__header">
         <div class="perfume-card__identity">
           ${showBrand ? `<h3 class="perfume-card__brand">${escapeHtml(perfume.brand)}</h3>` : ''}
-          <h2 class="perfume-card__name line-clamp-2" title="${escapeHtml(fullName)}">${escapeHtml(perfume.name)}</h2>
+          <div class="perfume-card__name-row">
+            <h2 class="perfume-card__name line-clamp-2" title="${escapeHtml(fullName)}">${escapeHtml(perfume.name)}</h2>
+            ${variantPillsHtml}
+          </div>
         </div>
         <div class="perfume-card__meta">
           ${sizeMlValue ? `<span class="perfume-card__size" data-size-ml="${perfume.sizeMl}">${sizeMlValue}</span>` : ''}
