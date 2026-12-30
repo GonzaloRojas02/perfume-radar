@@ -481,11 +481,12 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
   // Check in-memory cache first
   if (magneticCatalogCache && Date.now() - magneticCatalogCache.timestamp < MAGNETIC_CACHE_TTL_MS) {
     console.log('[API Search] Magnetic: using cached catalog,', magneticCatalogCache.products.length, 'products');
-    // Filter cached products by query
+    // Filter cached products by query using strict token matching (all tokens must be present)
     const normalizedQuery = normalizeText(searchQuery);
+    const queryTokens = normalizedQuery.split(/\s+/).filter(t => t.length > 0);
     const filtered = magneticCatalogCache.products.filter(prod => {
-      const fullName = `${prod.brand || ''} ${prod.name}`.toLowerCase();
-      return fullName.includes(normalizedQuery) || prod.name.toLowerCase().includes(normalizedQuery);
+      const fullName = normalizeText(`${prod.brand || ''} ${prod.name}`);
+      return queryTokens.every(token => fullName.includes(token));
     });
 
     const results: LiveSearchResult[] = filtered.map(prod => ({
@@ -705,17 +706,17 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
       console.log('[API Search] Magnetic: fallback extracted,', parsedProducts.length, 'products');
     }
 
-    // Filter products by query using strict token matching
+    // Filter products by query using strict token matching (all tokens must be present)
     const normalizedQuery = normalizeText(query);
+    const queryTokens = normalizedQuery.split(/\s+/).filter(t => t.length > 0);
     const filteredProducts = parsedProducts.filter(prod => {
-      const fullName = `${prod.brand || ''} ${prod.name}`.toLowerCase();
+      const fullName = normalizeText(`${prod.brand || ''} ${prod.name}`);
       // Check if all query tokens are present in the product name/brand
-      const queryTokens = normalizedQuery.split(/\s+/).filter(t => t.length > 0);
       return queryTokens.every(token => fullName.includes(token));
     });
 
-    // If no products matched the query filter, try a looser match (any token)
-    const finalProducts = filteredProducts.length > 0 ? filteredProducts : parsedProducts.slice(0, 20);
+    // Return only matched products - never return full catalog when query has no matches
+    const finalProducts = filteredProducts;
 
     // Cache the full catalog
     magneticCatalogCache = {
