@@ -9,6 +9,7 @@ import { createPerfumeCard } from './components/PerfumeCard';
 import { createFilterPanel } from './components/FilterPanel';
 import { createStoreManager } from './components/StoreManager';
 import { isDecantItem, isPerfumeOnly, loadUserPreferences, saveUserPreferences, toggleStoreTrust, toggleStorePreferred } from './utils/helpers';
+import type { ProductVariant } from './types';
 
 // ============================================
 // ENVIRONMENT CONFIGURATION
@@ -41,11 +42,12 @@ let lastSearchQuery = '';
 // Decants filter state
 let excludeDecants = false;
 
-// New in-memory filters: Solo en stock / Solo con descuento / Rango de precio
+// New in-memory filters: Solo en stock / Solo con descuento / Rango de precio / ml
 let soloEnStock = false;
 let soloConDescuento = false;
 let priceMin = '';
 let priceMax = '';
+let mlFilter: string | null = null; // New ml filter state (string from dropdown, e.g. "100")
 
 // Race condition protection: incremental request ID + AbortController
 let searchRequestId = 0;
@@ -245,6 +247,17 @@ function setupEventListeners(): void {
     }
   });
 
+  // ml filter change from FilterPanel
+  filterPanelContainer?.addEventListener('change', (e) => {
+    const target = e.target as HTMLSelectElement;
+    if (target && target.id === 'filter-ml') {
+      mlFilter = target.value === '' ? null : target.value;
+      if (lastSearchResults.length > 0) {
+        applyFilterAndRender(lastSearchResults, lastSearchQuery);
+      }
+    }
+  });
+
   // Optional: Debounced search on input (commented out to avoid double searches with Enter)
   // let searchDebounceTimer: ReturnType<typeof setTimeout>;
   // globalSearchInput?.addEventListener('input', () => {
@@ -288,12 +301,17 @@ interface LiveSearchResult {
   ml?: number;
   inStock?: boolean;
   storeId: string;
+  storeId: string;
   storeName: string;
   isPromotion: boolean;
   originalPrice?: number;
   discount?: number;
-  /** Optional transfer/contado price (e.g. Bagliore, Oasis Esencias TiendaNube stores) */
+  /** Optional transfer/contado price (e.g. Bagliore, Ocean Esencias TiendaNube stores) */
   transferPrice?: number;
+  /** All available variants (ml/presentation) for this product */
+  variants?: ProductVariant[];
+  /** Currently selected variant ml (chosen by the API, usually the first) */
+  selectedVariantMl?: number;
   query: string;
   searchedAt: string;
 }
@@ -902,9 +920,23 @@ function applyFilterAndRender(results: PerfumeWithPrices[], query: string): void
     return;
   }
 
-  // Apply the new filters (Solo en stock, Solo con descuento, Rango de precio) in memory
-  if (soloEnStock || soloConDescuento || priceMin.trim() !== '' || priceMax.trim() !== '') {
+  // Apply the new filters (Solo en stock, Solo con descuento, Rango de precio, ml) in memory
+  if (soloEnStock || soloConDescuento || priceMin.trim() !== '' || priceMax.trim() !== '' || mlFilter !== null) {
     filtered = applyNewFiltersToPerfumes(filtered);
+    // Apply ml filter: only keep perfumes that have a variant matching the selected ml size
+    filtered = filtered.filter(perfume => {
+      // If the perfume has variants and mlFilter is set, check if any variant matches
+      if (perfume.prices.length > 0 && perfume.prices[0].variants && mlFilter !== null) {
+        const mlNum = parseInt(mlFilter);
+        return perfume.prices[0].variants.some(v => v.ml === mlNum);
+      }
+      // If no variants but mlFilter set and perfume has sizeMl, match against that
+      if (mlFilter !== null && perfume.sizeMl > 0) {
+        const mlNum = parseInt(mlFilter);
+        return perfume.sizeMl === mlNum;
+      }
+      return true; // No ml filter applied
+    });
   }
 
   // If no results remain, show a clear empty state with a "Limpiar filtros" button

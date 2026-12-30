@@ -14,6 +14,7 @@ interface FilterPanelOptions {
   onSoloConDescuentoToggle: (checked: boolean) => void;
   onPriceRangeChange: (min: string, max: string) => void;
   onClearFilters: () => void;
+  onMlFilterChange: (ml: string | null) => void;
   initialSortBy: SortOption;
   initialSortOrder: 'asc' | 'desc';
   initialExcludeDecants: boolean;
@@ -28,6 +29,7 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
     onSoloConDescuentoToggle,
     onPriceRangeChange,
     onClearFilters,
+    onMlFilterChange,
     initialSortBy,
     initialSortOrder,
     initialExcludeDecants,
@@ -42,12 +44,13 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
   let currentSortBy = initialSortBy;
   let currentSortOrder = initialSortOrder;
 
-  // New filter state (stock / discount / price range)
+  // New filter state (stock / discount / price range / ml)
   let currentSoloEnStock = false;
   let currentSoloConDescuento = false;
   let currentPriceMin = '';
   let currentPriceMax = '';
   let currentExcludeDecants = initialExcludeDecants;
+  let currentMlFilter: string | null = null; // New ml filter state
 
   panel.innerHTML = `
     <div class="filter-panel__header">
@@ -125,7 +128,16 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
         <p class="filter-hint">Filtra por el precio mínimo visible de la tarjeta (ARS).</p>
       </section>
 
-      <!-- Limpiar filtros -->
+      <!-- New: ml filter -->
+      <section class="filter-section">
+        <label class="filter-label" for="filter-ml">Tamaño (ml)</label>
+        <select id="filter-ml" class="filter-select">
+          <option value="">Todos</option>
+          <!-- Options will be populated dynamically -->
+        </select>
+      </section>
+
+      <!-- Limpiar filtros button -->
       <div class="filter-section" id="clear-filters-section" style="display: none;">
         <button type="button" class="btn btn--ghost btn--sm" id="btn-clear-filters">Limpiar filtros</button>
       </div>
@@ -139,6 +151,11 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
   // Event listeners
   const sortSelect = panel.querySelector('#filter-sort') as HTMLSelectElement;
   const decantsCheckbox = panel.querySelector('#filter-exclude-decants') as HTMLInputElement;
+  const soloEnStockCheckbox = panel.querySelector('#filter-solo-en-stock') as HTMLInputElement;
+  const soloConDescuentoCheckbox = panel.querySelector('#filter-solo-con-descuento') as HTMLInputElement;
+  const priceMinInput = panel.querySelector('#filter-price-min') as HTMLInputElement;
+  const priceMaxInput = panel.querySelector('#filter-price-max') as HTMLInputElement;
+  const mlSelect = panel.querySelector('#filter-ml') as HTMLSelectElement;
 
   // Sort change
   sortSelect?.addEventListener('change', (e) => {
@@ -167,25 +184,21 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
     updateClearButtonVisibility();
   });
 
-  // New: Solo en stock toggle
-  const soloEnStockCheckbox = panel.querySelector('#filter-solo-en-stock') as HTMLInputElement;
+  // Solo en stock toggle
   soloEnStockCheckbox?.addEventListener('change', (e) => {
     currentSoloEnStock = (e.target as HTMLInputElement).checked;
     onSoloEnStockToggle(currentSoloEnStock);
     updateClearButtonVisibility();
   });
 
-  // New: Solo con descuento toggle
-  const soloConDescuentoCheckbox = panel.querySelector('#filter-solo-con-descuento') as HTMLInputElement;
+  // Solo con descuento toggle
   soloConDescuentoCheckbox?.addEventListener('change', (e) => {
     currentSoloConDescuento = (e.target as HTMLInputElement).checked;
     onSoloConDescuentoToggle(currentSoloConDescuento);
     updateClearButtonVisibility();
   });
 
-  // New: Rango de precio inputs
-  const priceMinInput = panel.querySelector('#filter-price-min') as HTMLInputElement;
-  const priceMaxInput = panel.querySelector('#filter-price-max') as HTMLInputElement;
+  // Price range inputs
   priceMinInput?.addEventListener('change', (e) => {
     currentPriceMin = (e.target as HTMLInputElement).value;
     onPriceRangeChange(currentPriceMin, currentPriceMax);
@@ -194,6 +207,13 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
   priceMaxInput?.addEventListener('change', (e) => {
     currentPriceMax = (e.target as HTMLInputElement).value;
     onPriceRangeChange(currentPriceMin, currentPriceMax);
+    updateClearButtonVisibility();
+  });
+
+  // ml filter change
+  mlSelect?.addEventListener('change', (e) => {
+    currentMlFilter = (e.target as HTMLSelectElement).value === '' ? null : (e.target as HTMLSelectElement).value;
+    onMlFilterChange(currentMlFilter);
     updateClearButtonVisibility();
   });
 
@@ -207,7 +227,7 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
   function updateClearButtonVisibility(): void {
     const section = panel.querySelector('#clear-filters-section') as HTMLElement | null;
     if (!section) return;
-    const anyActive = currentSoloEnStock || currentSoloConDescuento || currentPriceMin !== '' || currentPriceMax !== '' || currentExcludeDecants;
+    const anyActive = currentSoloEnStock || currentSoloConDescuento || currentPriceMin !== '' || currentPriceMax !== '' || currentExcludeDecants || currentMlFilter !== null;
     section.style.display = anyActive ? '' : 'none';
   }
 
@@ -217,12 +237,16 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
     const priceMinInput = panel.querySelector('#filter-price-min') as HTMLInputElement | null;
     const priceMaxInput = panel.querySelector('#filter-price-max') as HTMLInputElement | null;
     const decantsCheckbox = panel.querySelector('#filter-exclude-decants') as HTMLInputElement | null;
+    const mlSelect = panel.querySelector('#filter-ml') as HTMLSelectElement | null;
 
     if (soloEnStockCheckbox) soloEnStockCheckbox.checked = currentSoloEnStock;
     if (soloConDescuentoCheckbox) soloConDescuentoCheckbox.checked = currentSoloConDescuento;
     if (priceMinInput) priceMinInput.value = currentPriceMin;
     if (priceMaxInput) priceMaxInput.value = currentPriceMax;
     if (decantsCheckbox) decantsCheckbox.checked = currentExcludeDecants;
+    if (mlSelect) {
+      mlSelect.value = currentMlFilter !== null ? currentMlFilter : '';
+    }
     updateClearButtonVisibility();
   }
 
@@ -232,6 +256,7 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
     currentPriceMin = '';
     currentPriceMax = '';
     currentExcludeDecants = false;
+    currentMlFilter = null;
     syncFilterControls();
     onClearFilters();
   }
@@ -240,6 +265,28 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
   (panel as any).updateResultsCount = (count: number) => {
     const el = panel.querySelector('#results-count');
     if (el) el.textContent = `${count} perfume${count !== 1 ? 's' : ''}`;
+  };
+
+  // Expose method to update ml filter options from results
+  (panel as any).updateMlOptions = (mlSizes: string[]) => {
+    const mlSelect = panel.querySelector('#filter-ml') as HTMLSelectElement;
+    if (!mlSelect) return;
+    const currentValue = mlSelect.value;
+    // Keep "Todos" option
+    mlSelect.innerHTML = '<option value="">Todos</option>';
+    mlSizes.forEach(ml => {
+      const option = document.createElement('option');
+      option.value = ml;
+      option.textContent = `${ml} ml`;
+      mlSelect.appendChild(option);
+    });
+    // Restore selection if still valid
+    if (mlSizes.includes(currentValue)) {
+      mlSelect.value = currentValue;
+    } else {
+      mlSelect.value = '';
+      currentMlFilter = null;
+    }
   };
 
   // Expose resetFilters for external use (e.g., empty state button in App)

@@ -258,6 +258,10 @@ interface LiveSearchResult {
   originalPrice?: number;
   /** Optional transfer/contado price (e.g. Bagliore, Oasis Esencias TiendaNube stores) */
   transferPrice?: number;
+  /** Product variants (different ml sizes/prices) */
+  variants?: ProductVariant[];
+  /** Selected variant ml for display */
+  selectedVariantMl?: number;
   query: string;
   searchedAt: string;
 }
@@ -448,18 +452,32 @@ const ACTIVE_STORES: StoreId[] = ['bagliore', 'juleriaque', 'rouge', 'oasis', 'p
 // IN-MEMORY CACHE FOR MAGNETIC CATALOG
 // ============================================
 
+interface CachedMagneticVariant {
+  ml: number;
+  label: string;
+  price: number;
+  originalPrice?: number;
+  availability: Availability;
+  isPromotion: boolean;
+  discount?: number;
+  productUrl: string;
+  imageUrl?: string;
+  pricePerMl?: number;
+}
+
 interface CachedMagneticProduct {
   name: string;
   brand?: string;
-  price: number;
-  originalPrice?: number;
+  price: number; // Primary variant price (first variant)
+  originalPrice?: number; // Primary variant original price
   currency: string;
   availability: Availability;
   imageUrl?: string;
   productUrl: string;
   concentration?: string;
   gender?: string;
-  sizeMl?: number;
+  sizeMl?: number; // Primary variant size
+  variants?: CachedMagneticVariant[]; // All variants
 }
 
 interface CachedCatalog {
@@ -503,6 +521,19 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
       isPromotion: !!prod.originalPrice && prod.originalPrice > prod.price,
       originalPrice: prod.originalPrice,
       transferPrice: undefined,
+      variants: prod.variants ? prod.variants.map(v => ({
+        ml: v.ml,
+        label: v.label,
+        price: v.price,
+        originalPrice: v.originalPrice,
+        availability: v.availability,
+        isPromotion: v.isPromotion,
+        discount: v.discount,
+        productUrl: v.productUrl,
+        imageUrl: v.imageUrl,
+        pricePerMl: v.pricePerMl,
+      })) : undefined,
+      selectedVariantMl: prod.variants && prod.variants.length > 0 ? prod.variants[0].ml : undefined,
       query: searchQuery,
       searchedAt: new Date().toISOString(),
       storeId: 'magnetic' as StoreId,
@@ -553,18 +584,71 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
                         nextData?.data?.products;
         if (Array.isArray(products)) {
           for (const p of products) {
+            // Extract variants if available (multiple skus/sizes)
+            const variants: CachedMagneticVariant[] = [];
+            if (p.variants && Array.isArray(p.variants)) {
+              for (const v of p.variants) {
+                const ml = typeof v.size_ml === 'number' ? v.size_ml : 0;
+                const price = typeof v.price === 'number' ? v.price : 0;
+                const originalPrice = typeof v.original_price === 'number' ? v.original_price : undefined;
+                const availability = v.availability === 'out_of_stock' ? 'out_of_stock' : 'in_stock';
+                const isPromotion = !!originalPrice && originalPrice > price;
+                const discount = isPromotion ? Math.round(((originalPrice! - price) / originalPrice!) * 100) : undefined;
+
+                variants.push({
+                  ml,
+                  label: ml > 0 ? `${ml}ml` : v.name || 'Default',
+                  price,
+                  originalPrice,
+                  availability,
+                  isPromotion,
+                  discount,
+                  productUrl: v.product_url || p.product_url || (p.slug ? `https://www.magneticperfumes.com.ar/producto/${p.slug}` : ''),
+                  imageUrl: v.image,
+                  pricePerMl: ml > 0 ? Math.round(price / ml) : undefined,
+                });
+              }
+            }
+
+            // If no variants array, create a single variant from the product itself
+            if (variants.length === 0) {
+              const ml = typeof p.size_ml === 'number' ? p.size_ml : 0;
+              const price = typeof p.price === 'number' ? p.price : 0;
+              const originalPrice = typeof p.original_price === 'number' ? p.original_price : undefined;
+              const isPromotion = !!originalPrice && originalPrice > price;
+              const discount = isPromotion ? Math.round(((originalPrice! - price) / originalPrice!) * 100) : undefined;
+
+              variants.push({
+                ml,
+                label: ml > 0 ? `${ml}ml` : 'Default',
+                price,
+                originalPrice,
+                availability: 'in_stock',
+                isPromotion,
+                discount,
+                productUrl: p.product_url || (p.slug ? `https://www.magneticperfumes.com.ar/producto/${p.slug}` : ''),
+                imageUrl: p.image,
+                pricePerMl: ml > 0 ? Math.round(price / ml) : undefined,
+              });
+            }
+
+            variants.sort((a, b) => a.ml - b.ml);
+
+            const primaryVariant = variants[0];
+
             parsedProducts.push({
               name: p.name || '',
               brand: p.brand,
-              price: typeof p.price === 'number' ? p.price : 0,
-              originalPrice: typeof p.original_price === 'number' ? p.original_price : 0,
+              price: primaryVariant.price,
+              originalPrice: primaryVariant.originalPrice,
               currency: p.currency || 'ARS',
-              availability: 'in_stock',
-              imageUrl: p.image,
-              productUrl: p.product_url || (p.slug ? `https://www.magneticperfumes.com.ar/producto/${p.slug}` : ''),
+              availability: primaryVariant.availability,
+              imageUrl: primaryVariant.imageUrl || p.image,
+              productUrl: primaryVariant.productUrl,
               concentration: p.concentration,
               gender: p.gender,
-              sizeMl: p.size_ml,
+              sizeMl: primaryVariant.ml,
+              variants,
             });
           }
           console.log('[API Search] Magnetic: extracted from __NEXT_DATA__,', parsedProducts.length, 'products');
@@ -579,13 +663,73 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
       const jsonLdProducts = extractJsonLdProducts(html);
       if (jsonLdProducts.length > 0) {
         for (const jsonLd of jsonLdProducts) {
-          const offer = jsonLd.offers;
-          if (!offer) continue;
+          // Handle both single offer and array of offers (variants)
+          const offers = Array.isArray(jsonLd.offers) ? jsonLd.offers : [jsonLd.offers];
+          const validOffers = offers.filter(o => o && typeof o.price !== 'undefined');
 
-          const price = typeof offer.price === 'string' ? parseFloat(offer.price) : offer.price;
+          if (validOffers.length === 0) continue;
+
+          // Extract variants from multiple offers
+          const variants: CachedMagneticVariant[] = [];
+          for (const offer of validOffers) {
+            const price = typeof offer.price === 'string' ? parseFloat(offer.price) : offer.price;
+            let originalPrice: number | undefined;
+            if (offer.priceSpecification) {
+              const spec = offer.priceSpecification;
+              if (spec && typeof spec === 'object' && 'price' in spec) {
+                originalPrice = typeof spec.price === 'string' ? parseFloat(spec.price) : spec.price;
+              }
+            }
+            const availability = availabilityMap[offer.availability] || 'in_stock';
+            const isPromotion = !!originalPrice && originalPrice > price;
+            const discount = isPromotion ? Math.round(((originalPrice - price) / originalPrice) * 100) : undefined;
+
+            // Extract ml from offer name or product name
+            const offerName = offer.name || jsonLd.name || '';
+            const sizeMatch = offerName.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+            const ml = sizeMatch ? parseFloat(sizeMatch[1].replace(',', '.')) : 0;
+
+            // Build variant label
+            const label = ml > 0 ? `${ml}ml` : (offer.name || 'Default');
+
+            // Product URL - could be different per variant
+            let productUrl = jsonLd.mainEntityOfPage?.['@id'] || jsonLd['@id'] || 'https://www.magneticperfumes.com.ar';
+            if (offer.url) {
+              productUrl = offer.url;
+            }
+            if (productUrl && !productUrl.startsWith('http')) {
+              productUrl = new URL(productUrl, 'https://www.magneticperfumes.com.ar').href;
+            }
+
+            // Image
+            let imageUrl: string | undefined;
+            if (jsonLd.image) {
+              imageUrl = Array.isArray(jsonLd.image) ? jsonLd.image[0] : jsonLd.image;
+            }
+
+            variants.push({
+              ml,
+              label,
+              price,
+              originalPrice,
+              availability,
+              isPromotion,
+              discount,
+              productUrl,
+              imageUrl,
+              pricePerMl: ml > 0 ? Math.round(price / ml) : undefined,
+            });
+          }
+
+          // Sort variants by ml ascending
+          variants.sort((a, b) => a.ml - b.ml);
+
+          // Use first offer as primary
+          const primaryOffer = validOffers[0];
+          const price = typeof primaryOffer.price === 'string' ? parseFloat(primaryOffer.price) : primaryOffer.price;
           let originalPrice: number | undefined;
-          if (jsonLd.offers?.priceSpecification) {
-            const spec = jsonLd.offers.priceSpecification;
+          if (primaryOffer.priceSpecification) {
+            const spec = primaryOffer.priceSpecification;
             if (spec && typeof spec === 'object' && 'price' in spec) {
               originalPrice = typeof spec.price === 'string' ? parseFloat(spec.price) : spec.price;
             }
@@ -608,18 +752,21 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
             brand = jsonLd.brand.name;
           }
 
+          const primaryVariant = variants[0];
+
           parsedProducts.push({
             name: jsonLd.name || '',
             brand,
-            price,
-            originalPrice,
-            currency: offer.priceCurrency || 'ARS',
-            availability: availabilityMap[offer.availability] || 'in_stock',
-            imageUrl,
-            productUrl,
+            price: primaryVariant.price,
+            originalPrice: primaryVariant.originalPrice,
+            currency: primaryOffer.priceCurrency || 'ARS',
+            availability: primaryVariant.availability,
+            imageUrl: primaryVariant.imageUrl || imageUrl,
+            productUrl: primaryVariant.productUrl,
             concentration: undefined,
             gender: undefined,
-            sizeMl: undefined,
+            sizeMl: primaryVariant.ml,
+            variants,
           });
         }
         console.log('[API Search] Magnetic: extracted from JSON-LD,', parsedProducts.length, 'products');
@@ -648,7 +795,24 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
         const priceMatch = cardContext.match(/\$[\d\.\,]{3,}/);
         const price = priceMatch ? parseArgentinePrice(priceMatch[0].replace('$', '')) : undefined;
 
+        // Extract ml from name
+        const sizeMatch = name.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+        const ml = sizeMatch ? parseFloat(sizeMatch[1].replace(',', '.')) : 0;
+
         if (name && price !== undefined) {
+          const variant: CachedMagneticVariant = {
+            ml,
+            label: ml > 0 ? `${ml}ml` : 'Default',
+            price,
+            originalPrice: undefined,
+            availability: 'in_stock',
+            isPromotion: false,
+            discount: undefined,
+            productUrl: `https://www.magneticperfumes.com.ar/producto/${name.toLowerCase().replace(/\s+/g, '-')}`,
+            imageUrl,
+            pricePerMl: ml > 0 ? Math.round(price / ml) : undefined,
+          };
+
           parsedProducts.push({
             name,
             brand: undefined,
@@ -660,7 +824,8 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
             productUrl: `https://www.magneticperfumes.com.ar/producto/${name.toLowerCase().replace(/\s+/g, '-')}`,
             concentration: undefined,
             gender: undefined,
-            sizeMl: undefined,
+            sizeMl: ml,
+            variants: [variant],
           });
         }
       }
@@ -686,6 +851,23 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
             usedPrices.add(priceInContext[0]);
             const price = parseArgentinePrice(priceInContext[0].replace('$', ''));
             if (price !== undefined) {
+              // Extract ml from name
+              const sizeMatch = name.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+              const ml = sizeMatch ? parseFloat(sizeMatch[1].replace(',', '.')) : 0;
+
+              const variant: CachedMagneticVariant = {
+                ml,
+                label: ml > 0 ? `${ml}ml` : 'Default',
+                price,
+                originalPrice: undefined,
+                availability: 'in_stock',
+                isPromotion: false,
+                discount: undefined,
+                productUrl: `https://www.magneticperfumes.com.ar/producto/${name.toLowerCase().replace(/\s+/g, '-')}`,
+                imageUrl: `https://www.magneticperfumes.com.ar/storage/tenants/34d9fbfb-7f81-43a2-989e-ffc19524fb81/products/${Math.random().toString(36).slice(2, 20)}.webp`,
+                pricePerMl: ml > 0 ? Math.round(price / ml) : undefined,
+              };
+
               parsedProducts.push({
                 name,
                 brand: undefined,
@@ -697,7 +879,8 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
                 productUrl: `https://www.magneticperfumes.com.ar/producto/${name.toLowerCase().replace(/\s+/g, '-')}`,
                 concentration: undefined,
                 gender: undefined,
-                sizeMl: undefined,
+                sizeMl: ml,
+                variants: [variant],
               });
             }
           }
@@ -741,6 +924,19 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
       isPromotion: !!prod.originalPrice && prod.originalPrice > prod.price,
       originalPrice: prod.originalPrice,
       transferPrice: undefined,
+      variants: prod.variants ? prod.variants.map(v => ({
+        ml: v.ml,
+        label: v.label,
+        price: v.price,
+        originalPrice: v.originalPrice,
+        availability: v.availability,
+        isPromotion: v.isPromotion,
+        discount: v.discount,
+        productUrl: v.productUrl,
+        imageUrl: v.imageUrl,
+        pricePerMl: v.pricePerMl,
+      })) : undefined,
+      selectedVariantMl: prod.variants && prod.variants.length > 0 ? prod.variants[0].ml : undefined,
       query: searchQuery,
       searchedAt: new Date().toISOString(),
       storeId: 'magnetic' as StoreId,
@@ -981,6 +1177,8 @@ interface MagentoProduct {
   availability: Availability;
   imageUrl?: string;
   productUrl: string;
+  variants?: ProductVariant[];
+  _fullNameForParsing?: string;
 }
 
 function extractMagentoProducts(html: string, baseUrl: string): MagentoProduct[] {
@@ -990,13 +1188,73 @@ function extractMagentoProducts(html: string, baseUrl: string): MagentoProduct[]
   const jsonLdProducts = extractJsonLdProducts(html);
   if (jsonLdProducts.length > 0) {
     for (const jsonLd of jsonLdProducts) {
-      const offer = jsonLd.offers;
-      if (!offer) continue;
+      // Handle both single offer and array of offers (variants)
+      const offers = Array.isArray(jsonLd.offers) ? jsonLd.offers : [jsonLd.offers];
+      const validOffers = offers.filter(o => o && typeof o.price !== 'undefined');
 
-      const price = typeof offer.price === 'string' ? parseFloat(offer.price) : offer.price;
+      if (validOffers.length === 0) continue;
+
+      // Extract variants from multiple offers
+      const variants: ProductVariant[] = [];
+      for (const offer of validOffers) {
+        const price = typeof offer.price === 'string' ? parseFloat(offer.price) : offer.price;
+        let originalPrice: number | undefined;
+        if (offer.priceSpecification) {
+          const spec = offer.priceSpecification;
+          if (spec && typeof spec === 'object' && 'price' in spec) {
+            originalPrice = typeof spec.price === 'string' ? parseFloat(spec.price) : spec.price;
+          }
+        }
+        const availability = availabilityMap[offer.availability] || 'in_stock';
+        const isPromotion = !!originalPrice && originalPrice > price;
+        const discount = isPromotion ? Math.round(((originalPrice - price) / originalPrice) * 100) : undefined;
+
+        // Extract ml from offer name or product name
+        const offerName = offer.name || jsonLd.name || '';
+        const sizeMatch = offerName.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+        const ml = sizeMatch ? parseFloat(sizeMatch[1].replace(',', '.')) : 0;
+
+        // Build variant label
+        const label = ml > 0 ? `${ml}ml` : (offer.name || 'Default');
+
+        // Product URL - could be different per variant
+        let productUrl = jsonLd.mainEntityOfPage?.['@id'] || jsonLd['@id'] || baseUrl;
+        if (offer.url) {
+          productUrl = offer.url;
+        }
+        if (productUrl && !productUrl.startsWith('http')) {
+          productUrl = new URL(productUrl, baseUrl).href;
+        }
+
+        // Image
+        let imageUrl: string | undefined;
+        if (jsonLd.image) {
+          imageUrl = Array.isArray(jsonLd.image) ? jsonLd.image[0] : jsonLd.image;
+        }
+
+        variants.push({
+          ml,
+          label,
+          price,
+          originalPrice,
+          availability,
+          isPromotion,
+          discount,
+          productUrl,
+          imageUrl,
+          pricePerMl: ml > 0 ? Math.round(price / ml) : undefined,
+        });
+      }
+
+      // Sort variants by ml ascending
+      variants.sort((a, b) => a.ml - b.ml);
+
+      // Use first offer as primary
+      const primaryOffer = validOffers[0];
+      const price = typeof primaryOffer.price === 'string' ? parseFloat(primaryOffer.price) : primaryOffer.price;
       let originalPrice: number | undefined;
-      if (jsonLd.offers?.priceSpecification) {
-        const spec = jsonLd.offers.priceSpecification;
+      if (primaryOffer.priceSpecification) {
+        const spec = primaryOffer.priceSpecification;
         if (spec && typeof spec === 'object' && 'price' in spec) {
           originalPrice = typeof spec.price === 'string' ? parseFloat(spec.price) : spec.price;
         }
@@ -1019,15 +1277,19 @@ function extractMagentoProducts(html: string, baseUrl: string): MagentoProduct[]
         brand = jsonLd.brand.name;
       }
 
+      const primaryVariant = variants[0];
+
       products.push({
         name: jsonLd.name || '',
         brand,
-        price,
-        originalPrice,
-        currency: offer.priceCurrency || 'ARS',
-        availability: availabilityMap[offer.availability] || 'in_stock',
-        imageUrl,
-        productUrl,
+        price: primaryVariant.price,
+        originalPrice: primaryVariant.originalPrice,
+        currency: primaryOffer.priceCurrency || 'ARS',
+        availability: primaryVariant.availability,
+        imageUrl: primaryVariant.imageUrl || imageUrl,
+        productUrl: primaryVariant.productUrl,
+        variants,
+        _fullNameForParsing: jsonLd.name || '',
       });
     }
     return products;
@@ -1070,6 +1332,26 @@ function extractMagentoProducts(html: string, baseUrl: string): MagentoProduct[]
     // Extract availability (check for out-of-stock class)
     const availability = itemHtml.includes('out-of-stock') || itemHtml.includes('unavailable') ? 'out_of_stock' : 'in_stock';
 
+    // Extract ml from name
+    const sizeMatch = rawName.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+    const ml = sizeMatch ? parseFloat(sizeMatch[1].replace(',', '.')) : 0;
+
+    const isPromotion = !!originalPrice && originalPrice > price;
+    const discount = isPromotion ? Math.round(((originalPrice - price) / originalPrice) * 100) : undefined;
+
+    const variant: ProductVariant = {
+      ml,
+      label: ml > 0 ? `${ml}ml` : 'Default',
+      price,
+      originalPrice,
+      availability,
+      isPromotion,
+      discount,
+      productUrl,
+      imageUrl,
+      pricePerMl: ml > 0 ? Math.round(price / ml) : undefined,
+    };
+
     products.push({
       name: rawName,
       brand: undefined, // Will be parsed from name
@@ -1079,6 +1361,8 @@ function extractMagentoProducts(html: string, baseUrl: string): MagentoProduct[]
       availability,
       imageUrl,
       productUrl,
+      variants: [variant],
+      _fullNameForParsing: rawName,
     });
   }
 
@@ -1123,6 +1407,19 @@ interface VtexApiProduct {
   }>;
 }
 
+interface ProductVariant {
+  ml: number;
+  label: string;
+  price: number;
+  originalPrice?: number;
+  availability: Availability;
+  isPromotion: boolean;
+  discount?: number;
+  productUrl: string;
+  transferPrice?: number;
+  pricePerMl?: number;
+}
+
 function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
   name: string;
   brand?: string;
@@ -1132,6 +1429,8 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
   availability: Availability;
   imageUrl?: string;
   productUrl: string;
+  variants?: ProductVariant[];
+  _fullNameForParsing?: string;
 }> {
   const products: Array<{
     name: string;
@@ -1142,25 +1441,79 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
     availability: Availability;
     imageUrl?: string;
     productUrl: string;
+    variants?: ProductVariant[];
+    _fullNameForParsing?: string;
   }> = [];
 
   for (const product of data) {
     // Skip if no items
     if (!product.items || product.items.length === 0) continue;
 
-    const item = product.items[0];
-    const seller = item.sellers?.[0];
-    const offer = seller?.commertialOffer;
+    // Extract all items as variants
+    const variants: ProductVariant[] = [];
+    let primaryItem = product.items[0];
+    let primarySeller = primaryItem.sellers?.[0];
+    let primaryOffer = primarySeller?.commertialOffer;
 
-    if (!offer) continue;
+    for (const item of product.items) {
+      const seller = item.sellers?.[0];
+      const offer = seller?.commertialOffer;
+      if (!offer) continue;
 
-    const price = offer.Price || 0;
-    const originalPrice = offer.ListPrice && offer.ListPrice > price ? offer.ListPrice : undefined;
-    const availability = offer.IsAvailable && offer.AvailableQuantity > 0 ? 'in_stock' : 'out_of_stock';
+      const price = offer.Price || 0;
+      const originalPrice = offer.ListPrice && offer.ListPrice > price ? offer.ListPrice : undefined;
+      const availability = offer.IsAvailable && offer.AvailableQuantity > 0 ? 'in_stock' : 'out_of_stock';
+      const isPromotion = !!originalPrice && originalPrice > price;
+      const discount = originalPrice && originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : undefined;
+
+      // Extract ml from item name/complement
+      const itemName = `${item.nameComplete || ''} ${item.name || ''} ${item.complementName || ''}`.trim();
+      const sizeMatch = itemName.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+      const ml = sizeMatch ? parseFloat(sizeMatch[1].replace(',', '.')) : 0;
+
+      let imageUrl: string | undefined;
+      if (item.images && item.images.length > 0) {
+        imageUrl = item.images[0].imageUrl;
+      }
+
+      let productUrl = product.link;
+      if (productUrl && !productUrl.startsWith('http')) {
+        productUrl = new URL(productUrl, baseUrl).href;
+      }
+
+      // Build variant label (e.g., "100ml", "50ml", "30ml")
+      const label = ml > 0 ? `${ml}ml` : item.name || item.nameComplete || 'Default';
+
+      variants.push({
+        ml,
+        label,
+        price,
+        originalPrice,
+        availability,
+        isPromotion,
+        discount,
+        productUrl,
+        imageUrl,
+        pricePerMl: ml > 0 ? Math.round(price / ml) : undefined,
+      });
+    }
+
+    // Sort variants by ml ascending
+    variants.sort((a, b) => a.ml - b.ml);
+
+    // Use first variant as primary for backward compatibility
+    if (variants.length === 0) continue;
+    primaryItem = product.items[0];
+    primarySeller = primaryItem.sellers?.[0];
+    primaryOffer = primarySeller?.commertialOffer;
+
+    const price = primaryOffer.Price || 0;
+    const originalPrice = primaryOffer.ListPrice && primaryOffer.ListPrice > price ? primaryOffer.ListPrice : undefined;
+    const availability = primaryOffer.IsAvailable && primaryOffer.AvailableQuantity > 0 ? 'in_stock' : 'out_of_stock';
 
     let imageUrl: string | undefined;
-    if (item.images && item.images.length > 0) {
-      imageUrl = item.images[0].imageUrl;
+    if (primaryItem.images && primaryItem.images.length > 0) {
+      imageUrl = primaryItem.images[0].imageUrl;
     }
 
     let productUrl = product.link;
@@ -1169,10 +1522,10 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
     }
 
     // Build full name from product + item for ml/concentration/gender extraction
-    const fullNameForParsing = `${product.productName || ''} ${item.nameComplete || ''} ${item.name || ''}`.trim();
+    const fullNameForParsing = `${product.productName || ''} ${primaryItem.nameComplete || ''} ${primaryItem.name || ''}`.trim();
 
     // Display name: use productName (clean), fallback to nameComplete
-    const displayName = product.productName || item.nameComplete || '';
+    const displayName = product.productName || primaryItem.nameComplete || '';
 
     products.push({
       name: displayName,
@@ -1183,7 +1536,7 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
       availability,
       imageUrl,
       productUrl,
-      // Store full name for size/concentration/gender extraction in parseProductName
+      variants,
       _fullNameForParsing: fullNameForParsing,
     } as any);
   }
@@ -1305,15 +1658,73 @@ function parseJsonLdProduct(
       brand = jsonLd.brand.name;
     }
 
-    // Offer data
-    const offer = jsonLd.offers;
-    if (!offer) return null;
+    // Offer data - handle both single offer and array of offers (variants)
+    const offers = Array.isArray(jsonLd.offers) ? jsonLd.offers : [jsonLd.offers];
+    const validOffers = offers.filter(o => o && typeof o.price !== 'undefined');
 
-    const price = typeof offer.price === 'string' ? parseFloat(offer.price) : offer.price;
-    const currency = (offer.priceCurrency as Currency) || 'ARS';
+    if (validOffers.length === 0) return null;
 
-    const availability = availabilityMap[offer.availability] || 'in_stock';
-    const stockCount = offer.inventoryLevel?.value;
+    // Extract variants from multiple offers
+    const variants: ProductVariant[] = [];
+    let primaryOffer = validOffers[0];
+
+    for (const offer of validOffers) {
+      const price = typeof offer.price === 'string' ? parseFloat(offer.price) : offer.price;
+      const originalPrice = offer.priceSpecification
+        ? (typeof offer.priceSpecification.price === 'string' ? parseFloat(offer.priceSpecification.price) : offer.priceSpecification.price)
+        : undefined;
+      const availability = availabilityMap[offer.availability] || 'in_stock';
+      const isPromotion = !!originalPrice && originalPrice > price;
+      const discount = originalPrice && originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : undefined;
+
+      // Extract ml from offer name or product name
+      const offerName = offer.name || jsonLd.name || '';
+      const sizeMatch = offerName.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+      const ml = sizeMatch ? parseFloat(sizeMatch[1].replace(',', '.')) : 0;
+
+      // Build variant label
+      const label = ml > 0 ? `${ml}ml` : (offer.name || 'Default');
+
+      // Product URL - could be different per variant
+      let productUrl = jsonLd.mainEntityOfPage?.['@id'] || jsonLd['@id'] || sourceUrl;
+      if (offer.url) {
+        productUrl = offer.url;
+      }
+      if (productUrl && !productUrl.startsWith('http')) {
+        productUrl = new URL(productUrl, sourceUrl).href;
+      }
+
+      // Image
+      let imageUrl: string | undefined;
+      if (jsonLd.image) {
+        imageUrl = Array.isArray(jsonLd.image) ? jsonLd.image[0] : jsonLd.image;
+      }
+
+      variants.push({
+        ml,
+        label,
+        price,
+        originalPrice,
+        availability,
+        isPromotion,
+        discount,
+        productUrl,
+        imageUrl,
+        pricePerMl: ml > 0 ? Math.round(price / ml) : undefined,
+      });
+    }
+
+    // Sort variants by ml ascending
+    variants.sort((a, b) => a.ml - b.ml);
+
+    // Use first offer as primary for backward compatibility
+    const price = typeof primaryOffer.price === 'string' ? parseFloat(primaryOffer.price) : primaryOffer.price;
+    const originalPrice = primaryOffer.priceSpecification
+      ? (typeof primaryOffer.priceSpecification.price === 'string' ? parseFloat(primaryOffer.priceSpecification.price) : primaryOffer.priceSpecification.price)
+      : undefined;
+    const currency = (primaryOffer.priceCurrency as Currency) || 'ARS';
+    const availability = availabilityMap[primaryOffer.availability] || 'in_stock';
+    const stockCount = primaryOffer.inventoryLevel?.value;
 
     // URL - from mainEntityOfPage.@id or @id
     let productUrl = jsonLd.mainEntityOfPage?.['@id'] || jsonLd['@id'] || sourceUrl;
@@ -1340,8 +1751,9 @@ function parseJsonLdProduct(
       concentration: concentration || 'EDP',
       gender: gender || 'Unisex',
       sizeMl: sizeMl || 0,
-      isPromotion: false,
-      originalPrice: undefined,
+      isPromotion: !!originalPrice && originalPrice > price,
+      originalPrice,
+      variants: variants.length > 1 ? variants : undefined,
     };
   } catch (error) {
     console.error(`[API Search] Error parsing JSON-LD product for ${storeId}:`, error);
@@ -1396,6 +1808,8 @@ async function searchStore(
       imageUrl?: string;
       productUrl: string;
       transferPrice?: number;
+      variants?: ProductVariant[];
+      _fullNameForParsing?: string;
     }> = [];
 
     if (store.platform === 'tiendanube') {
@@ -1430,6 +1844,8 @@ async function searchStore(
               imageUrl: parsed.imageUrl,
               productUrl: parsed.productUrl,
               transferPrice: undefined,
+              variants: parsed.variants,
+              _fullNameForParsing: (parsed as any)._fullNameForParsing,
             });
           }
         }
@@ -1522,6 +1938,8 @@ async function searchStore(
           isPromotion: !!prod.originalPrice && prod.originalPrice > prod.price,
           originalPrice: prod.originalPrice,
           transferPrice: prod.transferPrice,
+          variants: prod.variants,
+          selectedVariantMl: prod.variants && prod.variants.length > 0 ? prod.variants[0].ml : undefined,
           query: searchQuery,
           searchedAt: new Date().toISOString(),
           storeId: store.id,

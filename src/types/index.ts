@@ -107,6 +107,34 @@ export interface PerfumeNotes {
 }
 
 /**
+ * Represents a product variant (different ml/presentation) within a single product listing
+ */
+export interface ProductVariant {
+  /** Unique identifier for this variant */
+  id: string;
+  /** Size in milliliters */
+  ml: number;
+  /** Display label (e.g., "100ml", "50ml", "Travel Size 10ml") */
+  label: string;
+  /** Current price */
+  price: number;
+  /** Original price if on promotion */
+  originalPrice?: number;
+  /** Availability status */
+  availability: Availability;
+  /** Whether this variant is on promotion */
+  isPromotion: boolean;
+  /** Discount percentage if provided */
+  discount?: number;
+  /** Direct URL to this specific variant */
+  productUrl: string;
+  /** Optional transfer/contado price */
+  transferPrice?: number;
+  /** Price per ml for easy comparison */
+  pricePerMl?: number;
+}
+
+/**
  * Represents a price entry for a perfume at a specific store
  */
 export interface PriceEntry {
@@ -116,13 +144,13 @@ export interface PriceEntry {
   perfumeId: string;
   /** Reference to store */
   storeId: string;
-  /** Price amount in the store's currency */
+  /** Price amount in the store's currency (price of the currently selected variant, or lowest) */
   price: number;
   /** Currency code */
   currency: Currency;
-  /** Direct URL to the product page */
+  /** Direct URL to the product page (main product URL) */
   productUrl: string;
-  /** Availability status */
+  /** Availability status (of the selected variant, or overall) */
   availability: Availability;
   /** Whether this price is from a promotion/sale */
   isPromotion: boolean;
@@ -136,6 +164,10 @@ export interface PriceEntry {
   recordedAt: string;
   /** Optional: price per ml for easy comparison */
   pricePerMl?: number;
+  /** All available variants for this product at this store */
+  variants?: ProductVariant[];
+  /** Currently selected variant ml (for client-side variant switching) */
+  selectedVariantMl?: number;
 }
 
 /**
@@ -180,6 +212,8 @@ export interface PerfumeFilters {
   concentration?: Concentration[];
   /** Filter by size range */
   sizeRange?: { min: number; max: number };
+  /** Filter by specific ml sizes (e.g., [50, 100] to show only 50ml and 100ml variants) */
+  mlSizes?: number[];
   /** Filter by gender */
   gender?: Gender[];
   /** Filter by price range (in base currency) */
