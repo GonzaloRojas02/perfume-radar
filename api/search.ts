@@ -1505,10 +1505,82 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
       const isPromotion = !!originalPrice && originalPrice > price;
       const discount = originalPrice && originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : undefined;
 
-      // Extract ml from item name/complement
+      // Extract ml from multiple sources (VTEX may store size in different fields)
+      // Priority: name fields -> specifications -> seller offer fields
+      let ml = 0;
+
+      // 1. Try name fields (nameComplete, name, complementName)
       const itemName = `${item.nameComplete || ''} ${item.name || ''} ${item.complementName || ''}`.trim();
-      const sizeMatch = itemName.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
-      const ml = sizeMatch ? parseFloat(sizeMatch[1].replace(',', '.')) : 0;
+      let sizeMatch = itemName.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+      if (sizeMatch) {
+        ml = parseFloat(sizeMatch[1].replace(',', '.'));
+      }
+
+      // 2. If not found, try item.specifications or specificationGroups (VTEX extended fields)
+      if (ml === 0 && item.specifications && Array.isArray(item.specifications)) {
+        for (const spec of item.specifications) {
+          const specName = (spec.name || '').toLowerCase();
+          const specValue = spec.value || '';
+          if (specName.includes('tama') || specName.includes('size') || specName.includes('ml') || specName.includes('volumen') || specName.includes('capacidad')) {
+            const specMatch = specValue.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+            if (specMatch) {
+              ml = parseFloat(specMatch[1].replace(',', '.'));
+              break;
+            }
+          }
+        }
+      }
+
+      // 3. Try specificationGroups (another VTEX format)
+      if (ml === 0 && item.specificationGroups && Array.isArray(item.specificationGroups)) {
+        for (const group of item.specificationGroups) {
+          if (group.specifications && Array.isArray(group.specifications)) {
+            for (const spec of group.specifications) {
+              const specName = (spec.name || '').toLowerCase();
+              const specValue = spec.value || '';
+              if (specName.includes('tama') || specName.includes('size') || specName.includes('ml') || specName.includes('volumen') || specName.includes('capacidad')) {
+                const specMatch = specValue.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+                if (specMatch) {
+                  ml = parseFloat(specMatch[1].replace(',', '.'));
+                  break;
+            }
+          }
+            }
+          }
+          if (ml > 0) break;
+        }
+      }
+
+      // 4. Try seller/offer custom fields (sometimes size is in commercial offer)
+      if (ml === 0 && offer) {
+        const offerStr = JSON.stringify(offer);
+        const offerMatch = offerStr.match(/(\d+(?:[.,]\d+)?)\s*ml/i);
+        if (offerMatch) {
+          ml = parseFloat(offerMatch[1].replace(',', '.'));
+        }
+      }
+
+      // 5. Try referenceId/ean (sometimes encodes size like "3942-100")
+      if (ml === 0 && item.referenceId) {
+        const refMatch = item.referenceId.match(/[-_](\d{2,3})(?:ml)?$/i);
+        if (refMatch) {
+          const candidate = parseInt(refMatch[1], 10);
+          if (candidate >= 10 && candidate <= 500) { // reasonable perfume sizes
+            ml = candidate;
+          }
+        }
+      }
+
+      // 6. Try itemId (skuId) as last resort
+      if (ml === 0 && item.itemId) {
+        const skuMatch = item.itemId.match(/[-_](\d{2,3})(?:ml)?$/i);
+        if (skuMatch) {
+          const candidate = parseInt(skuMatch[1], 10);
+          if (candidate >= 10 && candidate <= 500) {
+            ml = candidate;
+          }
+        }
+      }
 
       let imageUrl: string | undefined;
       if (item.images && item.images.length > 0) {
