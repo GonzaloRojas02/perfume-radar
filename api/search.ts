@@ -773,17 +773,17 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
       }
     }
 
-    // Priority 3: Extract from HTML product cards (with .webp images and names)
+    // Priority 3: Extract from HTML product cards (with images and names)
     if (parsedProducts.length === 0) {
-      // Find all product cards - they have class="bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-2xl..."
-      // and contain alt text with "EDP" or price patterns. The img tag attributes may appear in any
-      // order (e.g. src before alt), so we match the img tag and extract alt/src independently.
+      // Find all product cards - they contain img tags with .webp images and alt text with names/prices.
+      // The img tag attributes may appear in any order (e.g. src before alt), so we match the img tag
+      // and extract alt/src independently. We're flexible about "edp" in alt - just need a name and price.
       const imgTagRegex = /<img\s+([^>]*?)>/gi;
       let imgMatch;
       while ((imgMatch = imgTagRegex.exec(html)) !== null) {
         const attrs = imgMatch[1];
-        const altMatch = attrs.match(/alt="([^"]*edp[^"]*)"/i);
-        const srcMatch = attrs.match(/src="([^"]*\.webp)"/i);
+        const altMatch = attrs.match(/alt="([^"]*?)"/i);
+        const srcMatch = attrs.match(/src="([^"]*?\.(?:webp|png|jpe?g))"/i);
         if (!altMatch || !srcMatch) continue;
 
         const name = altMatch[1];
@@ -834,8 +834,8 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
 
     // Priority 4: Fallback - extract all price/name patterns from the full HTML
     if (parsedProducts.length === 0) {
-      // Extract all name patterns from alt attributes
-      const nameMatches = [...html.matchAll(/alt="([^"]*edp[^"]*)"/gi)].map(m => m[1]);
+      // Extract all name patterns from alt attributes (flexible - any alt text with readable content)
+      const nameMatches = [...html.matchAll(/alt="([^"]*?)"/gi)].map(m => m[1]);
       // Extract all price patterns
       const priceMatches = [...html.matchAll(/\$[\d\.\,]{3,}/g)].map(m => m[0]);
 
@@ -901,12 +901,19 @@ async function searchMagnetic(query: string, signal?: AbortSignal): Promise<{ re
     // Return only matched products - never return full catalog when query has no matches
     const finalProducts = filteredProducts;
 
-    // Cache the full catalog
-    magneticCatalogCache = {
-      products: parsedProducts,
-      timestamp: Date.now(),
-    };
-    console.log('[API Search] Magnetic: cached catalog of', parsedProducts.length, 'products');
+    // Only cache if we actually extracted products.
+    // Don't cache empty results to avoid permanent "no perfumes" state from a single failed fetch.
+    if (parsedProducts.length > 0) {
+      magneticCatalogCache = {
+        products: parsedProducts,
+        timestamp: Date.now(),
+      };
+      console.log('[API Search] Magnetic: cached catalog of', parsedProducts.length, 'products');
+    } else {
+      // Clear any stale cached data that might be biased (e.g., only Rayhaan)
+      magneticCatalogCache = null;
+      console.log('[API Search] Magnetic: no products extracted, cache cleared to prevent poisoning');
+    }
 
     const durationMs = Date.now() - startTime;
     console.log(`[API Search] Magnetic: fetched and filtered in ${durationMs}ms, ${finalProducts.length} final results`);
