@@ -1445,16 +1445,55 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
     _fullNameForParsing?: string;
   }> = [];
 
+  // Map to group products by normalized name (VTEX may return same product multiple times with different items)
+  const productMap = new Map<string, {
+    name: string;
+    brand?: string;
+    variants: ProductVariant[];
+    primaryPrice: number;
+    primaryOriginalPrice?: number;
+    primaryAvailability: Availability;
+    primaryImageUrl?: string;
+    primaryProductUrl: string;
+    fullNameForParsing: string;
+  }>();
+
   for (const product of data) {
     // Skip if no items
     if (!product.items || product.items.length === 0) continue;
 
-    // Extract all items as variants
-    const variants: ProductVariant[] = [];
-    let primaryItem = product.items[0];
-    let primarySeller = primaryItem.sellers?.[0];
-    let primaryOffer = primarySeller?.commertialOffer;
+    // Normalize product name for grouping (lowercase, trim)
+    const normalizedName = (product.productName || '').toLowerCase().trim();
+    if (!normalizedName) continue;
 
+    // Build or get existing product group
+    let group = productMap.get(normalizedName);
+    if (!group) {
+      // First time seeing this product - initialize group
+      let productUrl = product.link;
+      if (productUrl && !productUrl.startsWith('http')) {
+        productUrl = new URL(productUrl, baseUrl).href;
+      }
+
+      // Use the first item's nameComplete for fullNameForParsing (contains ml, concentration)
+      const firstItem = product.items[0];
+      const fullNameForParsing = `${product.productName || ''} ${firstItem.nameComplete || ''} ${firstItem.name || ''}`.trim();
+
+      group = {
+        name: product.productName || firstItem.nameComplete || '',
+        brand: product.brand || undefined,
+        variants: [],
+        primaryPrice: 0,
+        primaryOriginalPrice: undefined,
+        primaryAvailability: 'out_of_stock',
+        primaryImageUrl: undefined,
+        primaryProductUrl: productUrl,
+        fullNameForParsing,
+      };
+      productMap.set(normalizedName, group);
+    }
+
+    // Add all items from this product entry as variants
     for (const item of product.items) {
       const seller = item.sellers?.[0];
       const offer = seller?.commertialOffer;
@@ -1490,7 +1529,7 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
       // Build variant label (e.g., "100ml", "50ml", "30ml")
       const label = ml > 0 ? `${ml}ml` : item.name || item.nameComplete || 'Default';
 
-      variants.push({
+      group.variants.push({
         ml,
         label,
         price,
@@ -1502,48 +1541,58 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
         imageUrl,
         pricePerMl: ml > 0 ? Math.round(price / ml) : undefined,
       });
-    }
 
+      // Track first valid variant as primary (for backward compatibility fields)
+      if (group.primaryPrice === 0 && price > 0) {
+        group.primaryPrice = price;
+        group.primaryOriginalPrice = originalPrice;
+        group.primaryAvailability = availability;
+        if (imageUrl) group.primaryImageUrl = imageUrl;
+        if (!group.primaryProductUrl.includes('skuId=') && item.itemId) {
+          const urlObj = new URL(group.primaryProductUrl);
+          urlObj.searchParams.set('skuId', item.itemId);
+          group.primaryProductUrl = urlObj.href;
+        }
+      }
+    }
+  }
+
+  // Convert grouped products to output array
+  for (const [, group] of productMap) {
     // Sort variants by ml ascending
-    variants.sort((a, b) => a.ml - b.ml);
+    group.variants.sort((a, b) => a.ml - b.ml);
 
-    // Use first variant as primary for backward compatibility
-    if (variants.length === 0) continue;
-    primaryItem = product.items[0];
-    primarySeller = primaryItem.sellers?.[0];
-    primaryOffer = primarySeller?.commertialOffer;
-
-    const price = primaryOffer.Price || 0;
-    const originalPrice = primaryOffer.ListPrice && primaryOffer.ListPrice > price ? primaryOffer.ListPrice : undefined;
-    const availability = primaryOffer.IsAvailable && primaryOffer.AvailableQuantity > 0 ? 'in_stock' : 'out_of_stock';
-
-    let imageUrl: string | undefined;
-    if (primaryItem.images && primaryItem.images.length > 0) {
-      imageUrl = primaryItem.images[0].imageUrl;
+    // Deduplicate variants by ml (keep first occurrence if multiple items have same ml)
+    const seenMl = new Set<number>();
+    const uniqueVariants: ProductVariant[] = [];
+    for (const v of group.variants) {
+      if (v.ml > 0 && seenMl.has(v.ml)) continue;
+      if (v.ml > 0) seenMl.add(v.ml);
+      uniqueVariants.push(v);
     }
+    group.variants = uniqueVariants;
 
-    let productUrl = product.link;
-    if (productUrl && !productUrl.startsWith('http')) {
-      productUrl = new URL(productUrl, baseUrl).href;
-    }
+    if (group.variants.length === 0) continue;
 
-    // Build full name from product + item for ml/concentration/gender extraction
-    const fullNameForParsing = `${product.productName || ''} ${primaryItem.nameComplete || ''} ${primaryItem.name || ''}`.trim();
-
-    // Display name: use productName (clean), fallback to nameComplete
-    const displayName = product.productName || primaryItem.nameComplete || '';
+    // Use first variant as primary if no primary was set
+    const primaryVariant = group.variants[0];
+    const price = group.primaryPrice || primaryVariant.price;
+    const originalPrice = group.primaryOriginalPrice ?? primaryVariant.originalPrice;
+    const availability = group.primaryAvailability;
+    const imageUrl = group.primaryImageUrl || primaryVariant.imageUrl;
+    const productUrl = group.primaryProductUrl;
 
     products.push({
-      name: displayName,
-      brand: product.brand || undefined,
+      name: group.name,
+      brand: group.brand,
       price,
       originalPrice,
       currency: 'ARS',
       availability,
       imageUrl,
       productUrl,
-      variants,
-      _fullNameForParsing: fullNameForParsing,
+      variants: group.variants,
+      _fullNameForParsing: group.fullNameForParsing,
     } as any);
   }
 
