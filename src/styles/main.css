@@ -927,13 +927,13 @@ ul, ol {
   white-space: nowrap;
 }
 
-/* Variant pills - below the name, stacked in a column for consistent alignment */
+/* Variant pills - below the name, horizontal row */
 .perfume-card__variants {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 0.5rem;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   margin-top: 0.375rem;
   width: 100%;
 }
@@ -955,6 +955,8 @@ ul, ol {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
+  width: auto;
 }
 
 .perfume-card__variant-pill:hover:not(.active) {
