@@ -497,17 +497,47 @@ ul, ol {
   gap: 0.65rem;
   cursor: pointer;
   line-height: 1;
+  position: relative;
 }
 
 .filter-toggle__input {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background-color: transparent;
   flex: 0 0 auto;
-  display: none; /* hidden, using slider instead */
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.2s ease;
+  position: relative;
 }
 
+.filter-toggle__input:checked {
+  background-color: var(--color-primary);
+}
+
+.filter-toggle__input:focus-visible {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.4);
+}
+
+/* Checkmark inside the input when checked */
+.filter-toggle__input:checked::after {
+  content: "✓";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--color-success);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+/* Hide the default slider (no longer needed) */
 .filter-toggle__slider {
-  flex: 0 0 auto;
-  width: 34px;
-  height: 20px;
+  display: none;
 }
 
 .filter-toggle__label {
