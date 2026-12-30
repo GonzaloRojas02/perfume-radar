@@ -1480,6 +1480,12 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
       if (productUrl && !productUrl.startsWith('http')) {
         productUrl = new URL(productUrl, baseUrl).href;
       }
+      // Add skuId parameter for this specific variant (e.g., ?skuId=7624)
+      if (productUrl && item.itemId) {
+        const urlObj = new URL(productUrl);
+        urlObj.searchParams.set('skuId', item.itemId);
+        productUrl = urlObj.href;
+      }
 
       // Build variant label (e.g., "100ml", "50ml", "30ml")
       const label = ml > 0 ? `${ml}ml` : item.name || item.nameComplete || 'Default';
