@@ -2100,10 +2100,48 @@ async function searchAllStores(query: string, signal?: AbortSignal): Promise<Liv
     }
   }
 
-  // Global deduplication by productUrl (across stores)
-  const uniqueResults = allResults.filter((result, index, self) =>
-    index === self.findIndex(r => r.productUrl === result.productUrl)
-  );
+  // Temporary debug log for Rouge samples before global deduplication
+  const rougeResults = allResults.filter(r => r.storeId === 'rouge');
+  if (rougeResults.length > 0) {
+    console.log('[Rouge sample] Raw results before dedup:', rougeResults.map(r => ({
+      name: r.name,
+      brand: r.brand,
+      sizeMl: r.sizeMl,
+      productUrl: r.productUrl,
+      variants: r.variants?.map(v => ({ ml: v.ml, price: v.price, productUrl: v.productUrl })),
+    })));
+  }
+
+  // Global deduplication by productUrl (across stores) - MERGE variants instead of discarding
+  const mergedByUrl = new Map<string, LiveSearchResult>();
+  for (const result of allResults) {
+    const existing = mergedByUrl.get(result.productUrl);
+    if (!existing) {
+      mergedByUrl.set(result.productUrl, { ...result });
+    } else {
+      // Merge variants: combine arrays, deduplicate by ml + productUrl, keep lowest price
+      const allVariants = [
+        ...(existing.variants || []),
+        ...(result.variants || []),
+      ];
+      const variantMap = new Map<string, ProductVariant>();
+      for (const v of allVariants) {
+        const key = `${v.ml}|${v.productUrl}`;
+        const existingVar = variantMap.get(key);
+        if (!existingVar || v.price < existingVar.price) {
+          variantMap.set(key, v);
+        }
+      }
+      existing.variants = Array.from(variantMap.values()).sort((a, b) => a.ml - b.ml);
+      // Keep lowest price as primary
+      if (result.price < existing.price) {
+        existing.price = result.price;
+        existing.originalPrice = result.originalPrice;
+        existing.availability = result.availability;
+      }
+    }
+  }
+  const uniqueResults = Array.from(mergedByUrl.values());
 
   const durationMs = Date.now() - startTime;
   const storesQueried = activeConfigs.map(c => c.id);
