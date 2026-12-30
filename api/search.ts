@@ -1561,7 +1561,7 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
       }
 
       // 5. Try referenceId/ean (sometimes encodes size like "3942-100")
-      if (ml === 0 && item.referenceId) {
+      if (ml === 0 && item.referenceId && typeof item.referenceId === 'string') {
         const refMatch = item.referenceId.match(/[-_](\d{2,3})(?:ml)?$/i);
         if (refMatch) {
           const candidate = parseInt(refMatch[1], 10);
@@ -1572,7 +1572,7 @@ function parseVtexApiProducts(data: VtexApiProduct[], baseUrl: string): Array<{
       }
 
       // 6. Try itemId (skuId) as last resort
-      if (ml === 0 && item.itemId) {
+      if (ml === 0 && item.itemId && typeof item.itemId === 'string') {
         const skuMatch = item.itemId.match(/[-_](\d{2,3})(?:ml)?$/i);
         if (skuMatch) {
           const candidate = parseInt(skuMatch[1], 10);
