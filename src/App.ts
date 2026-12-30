@@ -1,6 +1,6 @@
 /**
  * Main Application - Perfume Price Tracker (Live Search Only)
- * Searches stores in real-time via Vercel Serverless Function + Python Backend
+ * Searches stores in real-time via Vercel Serverless Function
  */
 
 import type { PerfumeWithPrices, Store, UserPreferences, Currency, Availability, Concentration, Gender, PriceEntry } from './types';
@@ -15,10 +15,6 @@ import type { ProductVariant } from './types';
 // ENVIRONMENT CONFIGURATION
 // ============================================
 
-/** Python backend URL for Parfumerie search (configured via VITE_PYTHON_API_URL env var) */
-const PYTHON_API_URL = import.meta.env.VITE_PYTHON_API_URL || 'https://perfume-radar-api-xe9k.onrender.com';
-/** Timeout for Python backend requests (reduced from 30s to 10s: Parfumerie/Render está devolviendo respuestas vacías tras ~18s y no debe bloquear el render cuando Vercel ya trae resultados) */
-const PYTHON_API_TIMEOUT_MS = 10000;
 /** Timeout for Vercel serverless search requests (evita que una función lenta bloquee al cliente 27s+) */
 const VERCEL_API_TIMEOUT_MS = 10000;
 
@@ -358,12 +354,8 @@ async function handleSearch(query: string): Promise<void> {
   try {
     showLoading(true);
 
-    // Search all sources in parallel (Vercel API already includes Rouge, Python/Parfumerie)
-    // Note: Rouge is now handled server-side via Vercel API to avoid CORS issues
-    const [vercelData, pythonData] = await Promise.allSettled([
-      fetchVercelSearch(query, signal),
-      fetchPythonSearch(query, signal),
-    ]);
+    // Search via Vercel API (includes all stores: Rouge, Parfumerie, Magnetic, Juleriaque, etc.)
+    const vercelData = await fetchVercelSearch(query, signal);
 
     // Race condition check: ignore results if a newer search has started
     if (thisRequestId !== searchRequestId) {
@@ -375,38 +367,19 @@ async function handleSearch(query: string): Promise<void> {
       return;
     }
 
-    // Merge results from all sources
-    const allResults: LiveSearchResult[] = [];
+    // Vercel API response (already includes all stores: Rouge, Parfumerie, Magnetic, Juleriaque, etc.)
+    let allResults: LiveSearchResult[] = [];
     const errors: string[] = [];
 
-    if (vercelData.status === 'fulfilled' && vercelData.value) {
-      allResults.push(...vercelData.value.results);
-      if (vercelData.value.errors) {
-        errors.push(...Object.values(vercelData.value.errors));
+    if (vercelData) {
+      allResults = vercelData.results;
+      if (vercelData.errors) {
+        errors.push(...Object.values(vercelData.errors));
       }
-      console.log(`[Search] Vercel: ${vercelData.value.results.length} resultados`);
-    } else if (vercelData.status === 'rejected') {
-      // Ignore abort errors
-      if (vercelData.reason?.name !== 'AbortError') {
-        errors.push(`Vercel API: ${vercelData.reason?.message || 'Unknown error'}`);
-        console.error('Vercel search failed:', vercelData.reason);
-      }
-      console.log('[Search] Vercel: error or aborted');
-    }
-
-    if (pythonData.status === 'fulfilled' && pythonData.value) {
-      allResults.push(...pythonData.value.results);
-      if (pythonData.value.errors) {
-        errors.push(...Object.values(pythonData.value.errors));
-      }
-      console.log(`[Search] Python (Parfumerie): ${pythonData.value.results.length} resultados`);
-    } else if (pythonData.status === 'rejected') {
-      // Ignore abort errors
-      if (pythonData.reason?.name !== 'AbortError') {
-        errors.push(`Python API: ${pythonData.reason?.message || 'Unknown error'}`);
-        console.error('Python search failed:', pythonData.reason);
-      }
-      console.log('[Search] Python (Parfumerie): error or aborted');
+      console.log(`[Search] Vercel: ${vercelData.results.length} resultados`);
+    } else {
+      // Handle null/aborted case
+      console.log('[Search] Vercel: no data (aborted or failed)');
     }
 
     console.log(`[Search] Total antes de dedup: ${allResults.length}`);
@@ -529,55 +502,6 @@ async function fetchVercelSearch(query: string, signal?: AbortSignal): Promise<L
   }
 }
 
-/**
- * Fetch search results from Python backend with timeout
- * Uses provided signal for race condition cancellation, plus internal timeout
- */
-async function fetchPythonSearch(query: string, signal?: AbortSignal): Promise<LiveSearchResponse | null> {
-  // Create a combined abort signal for both race condition and timeout
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), PYTHON_API_TIMEOUT_MS);
-
-  // If external signal is provided, abort when it aborts
-  if (signal) {
-    if (signal.aborted) {
-      controller.abort();
-    } else {
-      signal.addEventListener('abort', () => controller.abort(), { once: true });
-    }
-  }
-
-  try {
-    const response = await fetch(`${PYTHON_API_URL}/search?q=${encodeURIComponent(query)}`, {
-      signal: controller.signal,
-      headers: {
-        'Accept': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    // Clonamos la respuesta para poder leer el cuerpo dos veces: una para diagnóstico
-    // (solo en dev) y otra para parsear el JSON. Esto nos permite ver exactamente qué
-    // devuelve Parfumerie cuando la respuesta trae 202 B / 0 resultados.
-    const responseClone = response.clone();
-    const data = await response.json() as LiveSearchResponse;
-
-    if (import.meta.env.DEV) {
-      let bodyPreview: string | null = null;
-      try {
-        bodyPreview = await responseClone.text();
-      } catch { /* ignore */ }
-      console.log(`[Python/Parfumerie] q="${query}" -> ${data?.results?.length ?? 0} resultados, cuerpo (preview): ${bodyPreview?.slice(0, 300) || '(sin cuerpo legible)'}`);
-    }
-
-    return data;
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
 
 /**
  * Fetch search results from Rouge VTEX public catalog API with timeout
