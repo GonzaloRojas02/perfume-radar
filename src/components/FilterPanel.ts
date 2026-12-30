@@ -76,7 +76,7 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
 
       <!-- Decants filter -->
       <section class="filter-section">
-        <label class="filter-toggle" for="filter-exclude-decants">
+        <label class="filter-toggle" for="filter-exclude-decants" aria-label="Excluir decants">
           <input
             type="checkbox"
             id="filter-exclude-decants"
@@ -86,12 +86,11 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
           <span class="filter-toggle__slider"></span>
           <span class="filter-toggle__label">Excluir decants</span>
         </label>
-        <p class="filter-hint">Oculta fraccionados, muestras y decants (≤10ml sin indicación de travel/mini)</p>
       </section>
 
       <!-- Solo en stock -->
       <section class="filter-section">
-        <label class="filter-toggle" for="filter-solo-en-stock">
+        <label class="filter-toggle" for="filter-solo-en-stock" aria-label="Solo en stock">
           <input
             type="checkbox"
             id="filter-solo-en-stock"
@@ -100,12 +99,11 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
           <span class="filter-toggle__slider"></span>
           <span class="filter-toggle__label">Solo en stock</span>
         </label>
-        <p class="filter-hint">Oculta ofertas sin stock y oculta la tarjeta si no queda ninguna oferta en stock.</p>
       </section>
 
       <!-- Solo con descuento -->
       <section class="filter-section">
-        <label class="filter-toggle" for="filter-solo-con-descuento">
+        <label class="filter-toggle" for="filter-solo-con-descuento" aria-label="Solo con descuento">
           <input
             type="checkbox"
             id="filter-solo-con-descuento"
@@ -114,7 +112,6 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
           <span class="filter-toggle__slider"></span>
           <span class="filter-toggle__label">Solo con descuento</span>
         </label>
-        <p class="filter-hint">Muestra tarjetas con al menos una oferta con descuento real (precio anterior o descuento).</p>
       </section>
 
       <!-- Rango de precio -->
@@ -125,7 +122,6 @@ export function createFilterPanel(options: FilterPanelOptions): HTMLElement {
           <span class="filter-range__sep">–</span>
           <input type="number" id="filter-price-max" class="filter-input filter-input--sm" placeholder="Máx" aria-label="Precio máximo (ARS)">
         </div>
-        <p class="filter-hint">Filtra por el precio mínimo visible de la tarjeta (ARS).</p>
       </section>
 
       <!-- New: ml filter -->

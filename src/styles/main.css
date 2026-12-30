@@ -486,6 +486,32 @@ ul, ol {
 .filter-section {
   display: flex;
   flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* Individual toggle (checkbox) compact styling */
+.filter-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.filter-toggle__label {
+  font-size: 0.875rem;
+  color: var(--color-text);
+}
+
+.filter-toggle__slider {
+  width: 34px;
+  height: 20px;
+}
+
+/* Price range inputs */
+.filter-range {
+  display: flex;
+  align-items: center;
   gap: 0.5rem;
 }
 
