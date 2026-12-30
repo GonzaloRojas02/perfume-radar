@@ -145,9 +145,10 @@ ul, ol {
   position: sticky;
   top: 0;
   z-index: 100;
-  display: flex;
+  /* 3-column grid: left (hamburger + logo) | centered search | right (theme + user) */
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(320px, 480px) minmax(220px, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 1rem;
   padding: 0.75rem 1.5rem;
   min-height: 80px;
@@ -160,18 +161,20 @@ ul, ol {
   display: flex;
   align-items: center;
   gap: 1rem;
+  min-width: 0;
 }
 
 .header__center {
-  flex: 1;
-  max-width: 480px;
-  margin: 0 auto;
+  width: 100%;
+  min-width: 0;
 }
 
 .header__right {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.5rem;
+  min-width: 0;
 }
 
 .header__logo {
@@ -1632,31 +1635,32 @@ ul, ol {
 
 @media (max-width: 640px) {
   .header {
-    flex-wrap: wrap;
+    grid-template-columns: 1fr;
     gap: 0.75rem;
     padding: 0.75rem 1rem;
     min-height: auto;
   }
 
-  .header__left {
-    order: 1;
-    flex-shrink: 0;
-    gap: 0.5rem;
+  .header__left,
+  .header__center,
+  .header__right {
+    order: initial;
+    width: 100%;
   }
 
-  .header__right {
-    order: 2;
-    flex-shrink: 0;
-    gap: 0.5rem;
-    margin-left: auto;
+  .header__left {
+    text-align: left;
   }
 
   .header__center {
-    order: 3;
-    width: 100%;
-    flex: 0 0 100%;
-    max-width: none;
-    margin: 0;
+    justify-self: center;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+
+  .header__right {
+    justify-self: end;
+    text-align: right;
   }
 
   .search-box {
