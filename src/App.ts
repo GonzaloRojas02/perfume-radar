@@ -99,6 +99,7 @@ async function init(): Promise<void> {
     onSoloConDescuentoToggle: handleSoloConDescuentoToggle,
     onPriceRangeChange: handlePriceRangeChange,
     onClearFilters: handleClearFilters,
+    onMlFilterChange: handleMlFilterChange,
     initialSortBy: currentFilters.sortBy,
     initialSortOrder: currentFilters.sortOrder,
     initialExcludeDecants: excludeDecants,
@@ -301,7 +302,6 @@ interface LiveSearchResult {
   ml?: number;
   inStock?: boolean;
   storeId: string;
-  storeId: string;
   storeName: string;
   isPromotion: boolean;
   originalPrice?: number;
@@ -456,6 +456,26 @@ async function handleSearch(query: string): Promise<void> {
     // Store results for re-sorting without re-fetching
     lastSearchResults = sorted;
     lastSearchQuery = query;
+
+    // Update ml filter options based on available variants in results
+    const panel = filterPanelContainer.querySelector('.filter-panel') as any;
+    if (panel?.updateMlOptions) {
+      const mlSizes = new Set<string>();
+      for (const perfume of sorted) {
+        for (const priceEntry of perfume.prices) {
+          if (priceEntry.variants) {
+            for (const variant of priceEntry.variants) {
+              mlSizes.add(String(variant.ml));
+            }
+          } else if (perfume.sizeMl > 0) {
+            mlSizes.add(String(perfume.sizeMl));
+          }
+        }
+      }
+      // Sort ml sizes numerically
+      const sortedMlSizes = Array.from(mlSizes).sort((a, b) => parseInt(a) - parseInt(b));
+      panel.updateMlOptions(sortedMlSizes);
+    }
 
     // Apply filters (decants) and render with live search banner
     applyFilterAndRender(sorted, query);
@@ -786,8 +806,18 @@ function handleClearFilters(): void {
   soloConDescuento = false;
   priceMin = '';
   priceMax = '';
+  mlFilter = null;
 
   // Re-render current results with the cleared filters (no re-fetch needed)
+  if (lastSearchResults.length > 0) {
+    applyFilterAndRender(lastSearchResults, lastSearchQuery);
+  }
+}
+
+function handleMlFilterChange(ml: string | null): void {
+  mlFilter = ml;
+
+  // Re-render current results with new filter (no re-fetch needed)
   if (lastSearchResults.length > 0) {
     applyFilterAndRender(lastSearchResults, lastSearchQuery);
   }
@@ -921,22 +951,71 @@ function applyFilterAndRender(results: PerfumeWithPrices[], query: string): void
   }
 
   // Apply the new filters (Solo en stock, Solo con descuento, Rango de precio, ml) in memory
+  // Order matters: ml filter first to select matching variants, then update prices, then apply price range
   if (soloEnStock || soloConDescuento || priceMin.trim() !== '' || priceMax.trim() !== '' || mlFilter !== null) {
+    // Apply ml filter FIRST: only keep perfumes that have a variant matching the selected ml size
+    if (mlFilter !== null) {
+      const mlNum = parseInt(mlFilter);
+      filtered = filtered.filter(perfume => {
+        // Check all price entries for matching variants
+        const hasMatchingVariant = perfume.prices.some(priceEntry =>
+          priceEntry.variants && priceEntry.variants.some(v => v.ml === mlNum)
+        );
+        if (hasMatchingVariant) {
+          return true;
+        }
+        // If no variants but mlFilter set and perfume has sizeMl, match against that
+        if (perfume.sizeMl > 0) {
+          return perfume.sizeMl === mlNum;
+        }
+        return false;
+      });
+    }
+
+    // If mlFilter is active, update each price entry to use the selected variant's price/data
+    // This ensures subsequent filters (price range, sorting) and display use the correct variant price
+    if (mlFilter !== null) {
+      const mlNum = parseInt(mlFilter);
+      filtered = filtered.map(perfume => {
+        const updatedPrices = perfume.prices.map(priceEntry => {
+          // If this price entry has variants, find the matching one
+          if (priceEntry.variants) {
+            const matchingVariant = priceEntry.variants.find(v => v.ml === mlNum);
+            if (matchingVariant) {
+              // Return updated price entry with the variant's data
+              return {
+                ...priceEntry,
+                price: matchingVariant.price,
+                originalPrice: matchingVariant.originalPrice ?? priceEntry.originalPrice,
+                availability: matchingVariant.availability,
+                isPromotion: matchingVariant.isPromotion,
+                discount: matchingVariant.discount ?? priceEntry.discount,
+                productUrl: matchingVariant.productUrl || priceEntry.productUrl,
+                transferPrice: matchingVariant.transferPrice ?? priceEntry.transferPrice,
+                pricePerMl: matchingVariant.pricePerMl ?? (matchingVariant.ml > 0 ? matchingVariant.price / matchingVariant.ml : priceEntry.pricePerMl),
+                selectedVariantMl: mlNum,
+              };
+            }
+          }
+          return priceEntry;
+        });
+        // Compute bestPrice from updated prices (lowest in_stock/limited price)
+        const inStockPrices = updatedPrices.filter(p => p.availability === 'in_stock' || p.availability === 'limited');
+        const bestPrice = inStockPrices.length > 0
+          ? inStockPrices.reduce((min, p) => p.price < min.price ? p : min, inStockPrices[0])
+          : updatedPrices[0];
+        return {
+          ...perfume,
+          prices: updatedPrices,
+          bestPrice,
+          // Also update the perfume's sizeMl to match the selected variant
+          sizeMl: mlNum,
+        };
+      });
+    }
+
+    // Now apply other filters (stock, discount, price range) which will use the updated variant prices
     filtered = applyNewFiltersToPerfumes(filtered);
-    // Apply ml filter: only keep perfumes that have a variant matching the selected ml size
-    filtered = filtered.filter(perfume => {
-      // If the perfume has variants and mlFilter is set, check if any variant matches
-      if (perfume.prices.length > 0 && perfume.prices[0].variants && mlFilter !== null) {
-        const mlNum = parseInt(mlFilter);
-        return perfume.prices[0].variants.some(v => v.ml === mlNum);
-      }
-      // If no variants but mlFilter set and perfume has sizeMl, match against that
-      if (mlFilter !== null && perfume.sizeMl > 0) {
-        const mlNum = parseInt(mlFilter);
-        return perfume.sizeMl === mlNum;
-      }
-      return true; // No ml filter applied
-    });
   }
 
   // If no results remain, show a clear empty state with a "Limpiar filtros" button
@@ -1260,6 +1339,9 @@ function convertLiveResultToPerfume(result: LiveSearchResult): PerfumeWithPrices
     discount: result.discount,
     recordedAt: searchedAt,
     pricePerMl: sizeMl > 0 ? price / sizeMl : undefined,
+    // Preserve variants from API result for ml filtering
+    variants: result.variants,
+    selectedVariantMl: result.selectedVariantMl,
   };
 
   // Compute bestPrice (same store since single price per live result)
