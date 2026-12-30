@@ -493,19 +493,27 @@ ul, ol {
 .filter-toggle {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  justify-content: flex-start;
+  gap: 0.65rem;
   cursor: pointer;
   line-height: 1;
 }
 
-.filter-toggle__label {
-  font-size: 0.875rem;
-  color: var(--color-text);
+.filter-toggle__input {
+  flex: 0 0 auto;
+  display: none; /* hidden, using slider instead */
 }
 
 .filter-toggle__slider {
+  flex: 0 0 auto;
   width: 34px;
   height: 20px;
+}
+
+.filter-toggle__label {
+  font-size: 1rem;
+  color: var(--color-text);
+  flex: 0 0 auto;
 }
 
 /* Price range inputs */
