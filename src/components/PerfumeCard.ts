@@ -2,7 +2,7 @@
  * PerfumeCard component - displays a single perfume with price comparison
  */
 
-import type { PerfumeWithPrices, Store, PriceEntry } from '../types';
+import type { PerfumeWithPrices, Store, PriceEntry, ProductVariant } from '../types';
 import {
   formatPrice,
   formatPricePerMl,
@@ -21,6 +21,43 @@ interface PerfumeCardOptions {
   showPriceHistory?: boolean;
   userTrustedStoreIds?: string[];
   userPreferredStoreIds?: string[];
+}
+
+// Helper to collect all unique variants across all price entries for a perfume
+function collectAllVariants(prices: PriceEntry[]): ProductVariant[] {
+  const variantMap = new Map<number, ProductVariant>();
+  for (const price of prices) {
+    if (price.variants) {
+      for (const variant of price.variants) {
+        // Keep the first variant we see for each ml (they should have same label)
+        if (!variantMap.has(variant.ml)) {
+          variantMap.set(variant.ml, variant);
+        }
+      }
+    }
+  }
+  return Array.from(variantMap.values()).sort((a, b) => a.ml - b.ml);
+}
+
+// Helper to find variant by ml in a price entry's variants
+function findVariantByMl(price: PriceEntry, ml: number): ProductVariant | undefined {
+  return price.variants?.find(v => v.ml === ml);
+}
+
+// Helper to update a price entry with variant data
+function updatePriceEntryWithVariant(price: PriceEntry, variant: ProductVariant): PriceEntry {
+  return {
+    ...price,
+    price: variant.price,
+    originalPrice: variant.originalPrice ?? price.originalPrice,
+    availability: variant.availability,
+    isPromotion: variant.isPromotion,
+    discount: variant.discount ?? price.discount,
+    productUrl: variant.productUrl || price.productUrl,
+    transferPrice: variant.transferPrice ?? price.transferPrice,
+    pricePerMl: variant.pricePerMl ?? (variant.ml > 0 ? variant.price / variant.ml : price.pricePerMl),
+    selectedVariantMl: variant.ml,
+  };
 }
 
 export function createPerfumeCard(
@@ -61,6 +98,17 @@ export function createPerfumeCard(
     return a.price - b.price;
   });
 
+  // Collect all unique variants across all price entries
+  const allVariants = collectAllVariants(sortedPrices);
+  const hasVariants = allVariants.length > 1;
+
+  // Determine initial selected variant ml:
+  // 1. Check if any priceEntry has selectedVariantMl (from global filter)
+  // 2. Otherwise use perfume.sizeMl
+  // 3. Otherwise use first variant's ml
+  let currentVariantMl = sortedPrices.find(p => p.selectedVariantMl)?.selectedVariantMl
+    ?? (perfume.sizeMl > 0 ? perfume.sizeMl : (allVariants[0]?.ml ?? 0));
+
   // Clean fallbacks so optional fields never render as "undefined"
   const concentration = (typeof perfume.concentration === 'string' && perfume.concentration.trim() !== '') ? perfume.concentration : null;
   const genderLabel = (typeof perfume.gender === 'string' && perfume.gender.trim() !== '') ? getGenderLabel(perfume.gender) : null;
@@ -73,12 +121,30 @@ export function createPerfumeCard(
   // Full name for tooltip (handles long Parfumerie SKUs/sets)
   const fullName = `${perfume.brand} ${perfume.name}`.trim();
 
+  // Build variant pills HTML
+  const variantPillsHtml = hasVariants ? `
+    <div class="perfume-card__variants" role="group" aria-label="Tamaños disponibles">
+      ${allVariants.map(v => `
+        <button
+          type="button"
+          class="perfume-card__variant-pill ${v.ml === currentVariantMl ? 'active' : ''}"
+          data-ml="${v.ml}"
+          aria-pressed="${v.ml === currentVariantMl}"
+          title="${v.label}"
+        >
+          ${v.ml}ml
+        </button>
+      `).join('')}
+    </div>
+  ` : '';
+
   card.innerHTML = `
     <div class="perfume-card__image">
       ${perfume.imageUrl
         ? `<img src="${perfume.imageUrl}" alt="${escapeHtml(fullName)}" loading="lazy" onerror="this.onerror=null; this.src='${fallbackImage}';">`
         : `<div class="placeholder">${perfume.brand ? escapeHtml(perfume.brand.charAt(0)) : '?'}${perfume.name ? escapeHtml(perfume.name.charAt(0)) : '?'}</div>`}
       ${concentration ? `<span class="perfume-card__concentration">${escapeHtml(concentration)}</span>` : ''}
+      ${variantPillsHtml}
     </div>
 
     <div class="perfume-card__content">
@@ -88,7 +154,7 @@ export function createPerfumeCard(
           <h2 class="perfume-card__name line-clamp-2" title="${escapeHtml(fullName)}">${escapeHtml(perfume.name)}</h2>
         </div>
         <div class="perfume-card__meta">
-          ${sizeMlValue ? `<span class="perfume-card__size">${sizeMlValue}</span>` : ''}
+          ${sizeMlValue ? `<span class="perfume-card__size" data-size-ml="${perfume.sizeMl}">${sizeMlValue}</span>` : ''}
           ${genderLabel ? `<span class="perfume-card__gender">${escapeHtml(genderLabel)}</span>` : ''}
         </div>
       </header>
@@ -104,6 +170,107 @@ export function createPerfumeCard(
       ${showPriceHistory && perfume.prices.length > 1 ? createPriceHistorySection(perfume) : ''}
     </div>
   `;
+
+  // Variant pill click handlers
+  if (hasVariants) {
+    const variantPills = card.querySelectorAll<HTMLButtonElement>('.perfume-card__variant-pill');
+    const sizeEl = card.querySelector('.perfume-card__size') as HTMLElement | null;
+
+    variantPills.forEach(pill => {
+      pill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const target = e.currentTarget as HTMLButtonElement;
+        const ml = parseInt(target.dataset.ml || '0', 10);
+        if (ml === currentVariantMl) return;
+
+        currentVariantMl = ml;
+
+        // Update active pill
+        variantPills.forEach(p => {
+          p.classList.toggle('active', parseInt(p.dataset.ml || '0', 10) === ml);
+          p.setAttribute('aria-pressed', (parseInt(p.dataset.ml || '0', 10) === ml).toString());
+        });
+
+        // Update size pill in meta
+        if (sizeEl) {
+          sizeEl.textContent = `${ml} ml`;
+          sizeEl.dataset.sizeMl = String(ml);
+        }
+
+        // Update each store price row with the selected variant's data
+        const storeRows = card.querySelectorAll('.store-price-row');
+        sortedPrices.forEach((priceEntry, index) => {
+          const row = storeRows[index] as HTMLElement;
+          if (!row) return;
+
+          const variant = findVariantByMl(priceEntry, ml);
+          if (!variant) return;
+
+          const updatedPrice = updatePriceEntryWithVariant(priceEntry, variant);
+
+          // Update price display
+          const currentPriceEl = row.querySelector('.current-price');
+          if (currentPriceEl) {
+            currentPriceEl.textContent = formatPrice(updatedPrice.price, updatedPrice.currency);
+          }
+
+          // Update original price (promo)
+          const originalPriceEl = row.querySelector('.original-price');
+          const promoBadge = row.querySelector('.promo-badge');
+          if (updatedPrice.isPromotion && updatedPrice.originalPrice) {
+            if (!originalPriceEl) {
+              // Add original price before current price
+              const priceContainer = row.querySelector('.store-price');
+              if (priceContainer) {
+                priceContainer.insertAdjacentHTML('afterbegin', `<span class="original-price">${formatPrice(updatedPrice.originalPrice, updatedPrice.currency)}</span>`);
+              }
+            } else {
+              originalPriceEl.textContent = formatPrice(updatedPrice.originalPrice, updatedPrice.currency);
+            }
+            if (!promoBadge) {
+              const metaContainer = row.querySelector('.store-meta');
+              if (metaContainer) {
+                metaContainer.insertAdjacentHTML('afterbegin', `<span class="promo-badge">-${Math.round((1 - updatedPrice.price / updatedPrice.originalPrice) * 100)}%</span>`);
+              }
+            } else {
+              promoBadge.textContent = `-${Math.round((1 - updatedPrice.price / updatedPrice.originalPrice) * 100)}%`;
+            }
+          } else {
+            if (originalPriceEl) originalPriceEl.remove();
+            if (promoBadge) promoBadge.remove();
+          }
+
+          // Update availability
+          const availEl = row.querySelector('.availability');
+          if (availEl) {
+            availEl.textContent = getAvailabilityLabel(updatedPrice.availability);
+            availEl.className = `availability ${getAvailabilityColor(updatedPrice.availability)}`;
+          }
+
+          // Update price per ml
+          const pricePerMlEl = row.querySelector('.price-per-ml');
+          if (pricePerMlEl && updatedPrice.pricePerMl) {
+            pricePerMlEl.textContent = formatPricePerMl(updatedPrice.pricePerMl, updatedPrice.currency);
+          } else if (pricePerMlEl) {
+            pricePerMlEl.remove();
+          }
+
+          // Update external link href
+          const visitLink = row.querySelector('.btn-visit') as HTMLAnchorElement;
+          if (visitLink && updatedPrice.productUrl) {
+            visitLink.href = updatedPrice.productUrl;
+          }
+
+          // Update row class for out-of-stock
+          if (updatedPrice.availability === 'out_of_stock') {
+            row.classList.add('out-of-stock');
+          } else {
+            row.classList.remove('out-of-stock');
+          }
+        });
+      });
+    });
+  }
 
   // Add event listeners for trust/preferred toggles
   if (onStoreTrustToggle) {
