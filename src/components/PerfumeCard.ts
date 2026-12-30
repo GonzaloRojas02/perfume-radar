@@ -150,10 +150,8 @@ export function createPerfumeCard(
       <header class="perfume-card__header">
         <div class="perfume-card__identity">
           ${showBrand ? `<h3 class="perfume-card__brand">${escapeHtml(perfume.brand)}</h3>` : ''}
-          <div class="perfume-card__name-row">
-            <h2 class="perfume-card__name line-clamp-2" title="${escapeHtml(fullName)}">${escapeHtml(perfume.name)}</h2>
-            ${variantPillsHtml}
-          </div>
+          <h2 class="perfume-card__name line-clamp-2" title="${escapeHtml(fullName)}">${escapeHtml(perfume.name)}</h2>
+          ${variantPillsHtml}
         </div>
         <div class="perfume-card__meta">
           ${sizeMlValue ? `<span class="perfume-card__size" data-size-ml="${perfume.sizeMl}">${sizeMlValue}</span>` : ''}
