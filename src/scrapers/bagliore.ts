@@ -415,13 +415,6 @@ export class BaglioreScraper implements IStoreScraper {
   private async scrapeListingPage(url: string): Promise<RawProduct[]> {
     const html = await this.fetchPage(url);
 
-    // DEBUG: Save HTML for inspection (first page only)
-    if (url === 'https://bagliore.com.ar/productos') {
-      const fs = await import('fs');
-      fs.writeFileSync('debug-bagliore-productos.html', html);
-      console.log('[Bagliore] Saved debug HTML to debug-bagliore-productos.html');
-    }
-
     const jsonLdProducts = extractJsonLdProducts(html);
 
     if (jsonLdProducts.length === 0) {

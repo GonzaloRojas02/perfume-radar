@@ -21,7 +21,6 @@ import { join, dirname } from 'path';
 // ============================================
 
 const OUTPUT_DIR = join(process.cwd(), 'public', 'data');
-const OUTPUT_FILE = join(OUTPUT_DIR, 'prices.json');
 const STORES_FILE = join(OUTPUT_DIR, 'stores.json');
 
 // ============================================
@@ -389,19 +388,6 @@ export function saveDataFiles(data: ReturnType<typeof mergeScrapedData>): void {
     mkdirSync(OUTPUT_DIR, { recursive: true });
   }
 
-  // Save prices.json (main data file for web app)
-  const pricesData = {
-    version: 1,
-    lastUpdated: data.lastUpdated,
-    stores: data.stores,
-    perfumes: data.perfumes,
-    priceEntries: data.priceEntries,
-    perfumesWithPrices: data.perfumesWithPrices,
-  };
-
-  writeFileSync(OUTPUT_FILE, JSON.stringify(pricesData, null, 2));
-  console.log(`\n💾 Saved prices data to: ${OUTPUT_FILE}`);
-
   // Save stores.json (lightweight store list)
   const storesData = {
     version: 1,
@@ -485,11 +471,10 @@ async function main(): Promise<void> {
   console.log(`Price entries: ${mergedData.priceEntries.length}`);
   console.log(`Perfumes with prices: ${mergedData.perfumesWithPrices.length}`);
   console.log(`Last updated: ${mergedData.lastUpdated}`);
-  console.log(`\n📁 Data saved to: public/data/prices.json`);
   console.log(`\n💡 Next steps:`);
   console.log(`   1. Run 'npm run build' to rebuild the web app`);
   console.log(`   2. Run 'npm run dev' to preview locally`);
-  console.log(`   3. Deploy to Vercel - it will use the JSON data`);
+  console.log(`   3. Deploy to Vercel`);
 
   // Check for stores with no data
   const emptyStores = mergedData.stores.filter(s =>
